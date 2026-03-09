@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { Download, Share2, CheckCircle2, Moon, Activity, Flame, Utensils } from "lucide-react";
+import { Download, Share2, CheckCircle2, Moon, Activity, Flame, Utensils, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
+import { useState } from "react";
 
 // Simplified type based on expected structure
 type PlanData = {
@@ -15,9 +16,44 @@ type PlanData = {
 
 export function PlanDisplay({ plan, showActions = true }: { plan: any, showActions?: boolean }) {
   const { toast } = useToast();
+  const [isReading, setIsReading] = useState(false);
   
   // Safely cast the jsonb planData
   const data: PlanData = plan.planData || {};
+  
+  const handleReadReport = async () => {
+    try {
+      setIsReading(true);
+      const reportText = `Your Personalized Wellness Plan. ${
+        data.dailyRoutine ? `Daily Routine: ${data.dailyRoutine.join('. ')}. ` : ''
+      }${
+        data.exerciseSuggestions ? `Exercise Suggestions: ${data.exerciseSuggestions.join('. ')}. ` : ''
+      }${
+        data.nutritionTips ? `Nutrition Tips: ${data.nutritionTips.join('. ')}. ` : ''
+      }${
+        data.sleepImprovement ? `Sleep Improvement: ${data.sleepImprovement.join('. ')}. ` : ''
+      }${
+        data.stressManagement ? `Stress Management: ${data.stressManagement.join('. ')}. ` : ''
+      }`;
+      
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: reportText }),
+        credentials: 'include',
+      });
+      
+      if (!res.ok) throw new Error('Failed to generate audio');
+      const { audioUrl } = await res.json();
+      const audio = new Audio(audioUrl);
+      audio.play().catch(() => console.error('Auto-play blocked'));
+      toast({ title: "Reading Report", description: "Listening to your wellness plan..." });
+    } catch (err) {
+      toast({ title: "Error", description: "Could not read report", variant: "destructive" });
+    } finally {
+      setIsReading(false);
+    }
+  };
 
   const handleShare = async () => {
     const url = `${window.location.origin}/plan/${plan.shareId}`;
@@ -82,6 +118,10 @@ export function PlanDisplay({ plan, showActions = true }: { plan: any, showActio
     <div className="space-y-6">
       {showActions && (
         <div className="flex flex-wrap justify-end gap-3 mb-4">
+          <Button variant="outline" className="glass bg-white/50 hover:bg-white/80 hover-elevate" onClick={handleReadReport} disabled={isReading}>
+            <Volume2 className="w-4 h-4 mr-2" />
+            {isReading ? "Reading..." : "Read Report"}
+          </Button>
           <Button variant="outline" className="glass bg-white/50 hover:bg-white/80 hover-elevate" onClick={handleShare}>
             <Share2 className="w-4 h-4 mr-2" />
             Share Link

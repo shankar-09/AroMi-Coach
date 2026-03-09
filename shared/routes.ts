@@ -18,6 +18,57 @@ export const errorSchemas = {
 };
 
 export const api = {
+  tts: {
+    generate: {
+      method: 'POST' as const,
+      path: '/api/tts' as const,
+      input: z.object({ text: z.string() }),
+      responses: {
+        200: z.object({ audioUrl: z.string() }),
+        401: errorSchemas.unauthorized,
+      },
+    },
+  },
+  food: {
+    analyze: {
+      method: 'POST' as const,
+      path: '/api/analyze-food' as const,
+      input: z.object({ image: z.string() }),
+      responses: {
+        200: z.object({
+          foodName: z.string(),
+          description: z.string(),
+          calories: z.number(),
+          servingSize: z.string(),
+          macronutrients: z.object({
+            protein: z.string(),
+            carbs: z.string(),
+            fat: z.string(),
+            fiber: z.string(),
+          }).optional(),
+          vitamins: z.array(z.string()).optional(),
+          healthBenefits: z.array(z.string()).optional(),
+        }),
+        401: errorSchemas.unauthorized,
+      },
+    },
+  },
+  bloodPressure: {
+    analyze: {
+      method: 'POST' as const,
+      path: '/api/blood-pressure' as const,
+      input: z.object({ systolic: z.number(), diastolic: z.number(), heartRate: z.number() }),
+      responses: {
+        200: z.object({
+          status: z.string(),
+          statusDescription: z.string(),
+          suggestions: z.array(z.string()),
+          riskFactors: z.array(z.string()).optional(),
+        }),
+        401: errorSchemas.unauthorized,
+      },
+    },
+  },
   auth: {
     register: {
       method: 'POST' as const,

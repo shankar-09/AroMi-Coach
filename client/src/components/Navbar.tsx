@@ -29,7 +29,11 @@ export function Navbar() {
           <div className="hidden md:flex items-center gap-8">
             <Link href="/" className={`font-medium transition-colors ${location === '/' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Home</Link>
             {user && (
-              <Link href="/dashboard" className={`font-medium transition-colors ${location === '/dashboard' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Dashboard</Link>
+              <>
+                <Link href="/dashboard" className={`font-medium transition-colors ${location === '/dashboard' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Dashboard</Link>
+                <Link href="/food-scanner" className={`font-medium transition-colors ${location === '/food-scanner' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Food Scanner</Link>
+                <Link href="/blood-pressure" className={`font-medium transition-colors ${location === '/blood-pressure' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>BP Checker</Link>
+              </>
             )}
             
             <div className="flex items-center gap-4 ml-4">
@@ -72,7 +76,11 @@ export function Navbar() {
           >
             <Link href="/" onClick={toggleMenu} className="font-medium p-2 text-lg">Home</Link>
             {user && (
-              <Link href="/dashboard" onClick={toggleMenu} className="font-medium p-2 text-lg">Dashboard</Link>
+              <>
+                <Link href="/dashboard" onClick={toggleMenu} className="font-medium p-2 text-lg">Dashboard</Link>
+                <Link href="/food-scanner" onClick={toggleMenu} className="font-medium p-2 text-lg">Food Scanner</Link>
+                <Link href="/blood-pressure" onClick={toggleMenu} className="font-medium p-2 text-lg">BP Checker</Link>
+              </>
             )}
             <hr className="border-border/50" />
             {user ? (

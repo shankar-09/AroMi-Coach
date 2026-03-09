@@ -12,6 +12,8 @@ import { Landing } from "./pages/Landing";
 import { Auth } from "./pages/Auth";
 import { Dashboard } from "./pages/Dashboard";
 import { SharedPlan } from "./pages/SharedPlan";
+import { FoodScanner } from "./pages/FoodScanner";
+import { BloodPressure } from "./pages/BloodPressure";
 
 function ProtectedRoute({ component: Component }: { component: any }) {
   const { user, isLoading } = useAuth();
@@ -39,6 +41,12 @@ function Router() {
       </Route>
       <Route path="/dashboard">
         <ProtectedRoute component={Dashboard} />
+      </Route>
+      <Route path="/food-scanner">
+        <ProtectedRoute component={FoodScanner} />
+      </Route>
+      <Route path="/blood-pressure">
+        <ProtectedRoute component={BloodPressure} />
       </Route>
       <Route path="/plan/:shareId" component={SharedPlan} />
       <Route component={NotFound} />

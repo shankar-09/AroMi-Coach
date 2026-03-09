@@ -222,5 +222,99 @@ Return a JSON object matching this structure EXACTLY (no markdown wrappers):
     }
   });
 
+  // Text-to-Speech Route (for reading report)
+  app.post(api.tts.generate.path, requireAuth, async (req, res) => {
+    try {
+      const input = api.tts.generate.input.parse(req.body);
+      const audioBuffer = await textToSpeech(input.text, "nova", "mp3");
+      const audioUrl = `data:audio/mp3;base64,${audioBuffer.toString('base64')}`;
+      res.status(200).json({ audioUrl });
+    } catch (err) {
+      console.error("TTS error:", err);
+      res.status(500).json({ message: "Failed to generate audio" });
+    }
+  });
+
+  // Food Analysis Route
+  app.post(api.food.analyze.path, requireAuth, async (req, res) => {
+    try {
+      const input = api.food.analyze.input.parse(req.body);
+      
+      const response = await openai.chat.completions.create({
+        model: "gpt-5.2",
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image_url",
+                image_url: { url: input.image },
+              },
+              {
+                type: "text",
+                text: `Analyze this food image and provide detailed nutrition information in JSON format:
+{
+  "foodName": "name of the food",
+  "description": "brief description",
+  "calories": number,
+  "servingSize": "typical serving size",
+  "macronutrients": {
+    "protein": "Xg",
+    "carbs": "Xg",
+    "fat": "Xg",
+    "fiber": "Xg"
+  },
+  "vitamins": ["vitamin A", "vitamin C", ...],
+  "healthBenefits": ["benefit 1", "benefit 2", ...]
+}`,
+              },
+            ],
+          },
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const analysis = JSON.parse(response.choices[0].message.content || "{}");
+      res.status(200).json(analysis);
+    } catch (err) {
+      console.error("Food analysis error:", err);
+      res.status(500).json({ message: "Failed to analyze food" });
+    }
+  });
+
+  // Blood Pressure Analysis Route
+  app.post(api.bloodPressure.analyze.path, requireAuth, async (req, res) => {
+    try {
+      const input = api.bloodPressure.analyze.input.parse(req.body);
+      
+      const response = await openai.chat.completions.create({
+        model: "gpt-5.1",
+        messages: [
+          {
+            role: "system",
+            content: "You are a health advisor. Analyze blood pressure readings and provide helpful suggestions. Return ONLY valid JSON with no markdown.",
+          },
+          {
+            role: "user",
+            content: `Analyze this blood pressure reading: Systolic=${input.systolic}, Diastolic=${input.diastolic}, Heart Rate=${input.heartRate}. Provide response in JSON format:
+{
+  "status": "Normal/Elevated/High",
+  "statusDescription": "brief explanation",
+  "suggestions": ["suggestion 1", "suggestion 2", ...],
+  "riskFactors": ["factor 1", "factor 2", ...] (optional)
+}`,
+          },
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const analysis = JSON.parse(response.choices[0].message.content || "{}");
+      res.status(200).json(analysis);
+    } catch (err) {
+      console.error("Blood pressure analysis error:", err);
+      res.status(500).json({ message: "Failed to analyze blood pressure" });
+    }
+  });
+
   return httpServer;
 }
