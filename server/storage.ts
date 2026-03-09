@@ -1,38 +1,86 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { users, wellnessPlans, habitLogs, type User, type InsertUser, type WellnessPlan, type InsertWellnessPlan, type HabitLog, type InsertHabitLog } from "@shared/schema";
+import { eq, and } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
+  // User
+  getUser(id: number): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+
+  // Wellness Plan
+  createWellnessPlan(plan: InsertWellnessPlan, planData: any, shareId: string): Promise<WellnessPlan>;
+  getLatestWellnessPlan(userId: number): Promise<WellnessPlan | undefined>;
+  getWellnessPlanByShareId(shareId: string): Promise<WellnessPlan | undefined>;
+
+  // Habits
+  getHabitLog(userId: number, date: string): Promise<HabitLog | undefined>;
+  updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async createWellnessPlan(plan: InsertWellnessPlan, planData: any, shareId: string): Promise<WellnessPlan> {
+    const [createdPlan] = await db
+      .insert(wellnessPlans)
+      .values({ ...plan, planData, shareId })
+      .returning();
+    return createdPlan;
+  }
+
+  async getLatestWellnessPlan(userId: number): Promise<WellnessPlan | undefined> {
+    const plans = await db
+      .select()
+      .from(wellnessPlans)
+      .where(eq(wellnessPlans.userId, userId))
+      .orderBy(wellnessPlans.createdAt);
+    return plans.length > 0 ? plans[plans.length - 1] : undefined;
+  }
+
+  async getWellnessPlanByShareId(shareId: string): Promise<WellnessPlan | undefined> {
+    const [plan] = await db.select().from(wellnessPlans).where(eq(wellnessPlans.shareId, shareId));
+    return plan;
+  }
+
+  async getHabitLog(userId: number, date: string): Promise<HabitLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(habitLogs)
+      .where(and(eq(habitLogs.userId, userId), eq(habitLogs.date, date)));
+    return log;
+  }
+
+  async updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog> {
+    const existing = await this.getHabitLog(userId, date);
+    if (existing) {
+      const [updated] = await db
+        .update(habitLogs)
+        .set(log)
+        .where(eq(habitLogs.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(habitLogs)
+        .values({ userId, date, ...log })
+        .returning();
+      return created;
+    }
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

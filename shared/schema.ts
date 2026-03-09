@@ -1,18 +1,43 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
   password: text("password").notNull(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const wellnessPlans = pgTable("wellness_plans", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  age: integer("age").notNull(),
+  weight: integer("weight").notNull(),
+  sleepHours: integer("sleep_hours").notNull(),
+  exerciseLevel: text("exercise_level").notNull(),
+  stressLevel: text("stress_level").notNull(),
+  healthGoal: text("health_goal").notNull(),
+  planData: jsonb("plan_data").notNull(),
+  shareId: text("share_id").notNull().unique(),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
+export const habitLogs = pgTable("habit_logs", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  date: text("date").notNull(), // YYYY-MM-DD
+  waterIntake: integer("water_intake").notNull().default(0),
+  sleepHours: integer("sleep_hours").notNull().default(0),
+  exerciseMinutes: integer("exercise_minutes").notNull().default(0),
+});
+
+export const insertUserSchema = createInsertSchema(users).omit({ id: true });
+export const insertWellnessPlanSchema = createInsertSchema(wellnessPlans).omit({ id: true, planData: true, shareId: true, createdAt: true });
+export const insertHabitLogSchema = createInsertSchema(habitLogs).omit({ id: true });
+
 export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type WellnessPlan = typeof wellnessPlans.$inferSelect;
+export type InsertWellnessPlan = z.infer<typeof insertWellnessPlanSchema>;
+export type HabitLog = typeof habitLogs.$inferSelect;
+export type InsertHabitLog = z.infer<typeof insertHabitLogSchema>;
