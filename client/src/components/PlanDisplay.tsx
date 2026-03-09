@@ -17,42 +17,58 @@ type PlanData = {
 export function PlanDisplay({ plan, showActions = true }: { plan: any, showActions?: boolean }) {
   const { toast } = useToast();
   const [isReading, setIsReading] = useState(false);
+  const [audioRef] = useState(() => new Audio());
   
   // Safely cast the jsonb planData
   const data: PlanData = plan.planData || {};
   
   const handleReadReport = async () => {
     try {
-      setIsReading(true);
-      const reportText = `Your Personalized Wellness Plan. ${
-        data.dailyRoutine ? `Daily Routine: ${data.dailyRoutine.join('. ')}. ` : ''
-      }${
-        data.exerciseSuggestions ? `Exercise Suggestions: ${data.exerciseSuggestions.join('. ')}. ` : ''
-      }${
-        data.nutritionTips ? `Nutrition Tips: ${data.nutritionTips.join('. ')}. ` : ''
-      }${
-        data.sleepImprovement ? `Sleep Improvement: ${data.sleepImprovement.join('. ')}. ` : ''
-      }${
-        data.stressManagement ? `Stress Management: ${data.stressManagement.join('. ')}. ` : ''
-      }`;
-      
-      const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: reportText }),
-        credentials: 'include',
-      });
-      
-      if (!res.ok) throw new Error('Failed to generate audio');
-      const { audioUrl } = await res.json();
-      const audio = new Audio(audioUrl);
-      audio.play().catch(() => console.error('Auto-play blocked'));
-      toast({ title: "Reading Report", description: "Listening to your wellness plan..." });
+      if (audioRef.paused) {
+        setIsReading(true);
+        const reportText = `Your Personalized Wellness Plan. ${
+          data.dailyRoutine ? `Daily Routine: ${data.dailyRoutine.slice(0, 3).join('. ')}. ` : ''
+        }${
+          data.exerciseSuggestions ? `Exercise: ${data.exerciseSuggestions.slice(0, 2).join('. ')}. ` : ''
+        }${
+          data.nutritionTips ? `Nutrition: ${data.nutritionTips.slice(0, 2).join('. ')}. ` : ''
+        }${
+          data.sleepImprovement ? `Sleep: ${data.sleepImprovement.slice(0, 2).join('. ')}. ` : ''
+        }${
+          data.stressManagement ? `Stress Management: ${data.stressManagement.slice(0, 2).join('. ')}. ` : ''
+        }`;
+        
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: reportText }),
+          credentials: 'include',
+        });
+        
+        if (!res.ok) throw new Error('Failed to generate audio');
+        const { audioUrl } = await res.json();
+        audioRef.src = audioUrl;
+        audioRef.play().catch(() => {
+          toast({ title: "Note", description: "Browser blocked auto-play. Tap to listen." });
+        });
+        toast({ title: "Playing", description: "Listening to your wellness plan..." });
+      } else {
+        audioRef.pause();
+        setIsReading(false);
+        toast({ title: "Paused", description: "Audio paused." });
+      }
     } catch (err) {
+      console.error("TTS Error:", err);
       toast({ title: "Error", description: "Could not read report", variant: "destructive" });
-    } finally {
       setIsReading(false);
     }
+  };
+  
+  const handleStop = () => {
+    audioRef.pause();
+    audioRef.currentTime = 0;
+    setIsReading(false);
+    toast({ title: "Stopped", description: "Report reading stopped." });
   };
 
   const handleShare = async () => {
@@ -90,26 +106,35 @@ export function PlanDisplay({ plan, showActions = true }: { plan: any, showActio
 
   const Section = ({ title, icon: Icon, items, colorClass }: any) => {
     if (!items || items.length === 0) return null;
+    // Show only first 2-3 items to keep it compact
+    const displayItems = items.slice(0, 3);
     return (
       <motion.div 
         initial={{ opacity: 0, y: 10 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
-        className="glass p-6 rounded-2xl border border-white/50 relative overflow-hidden"
+        className="glass p-4 rounded-xl border border-white/50 relative overflow-hidden"
       >
-        <div className={`absolute top-0 right-0 w-32 h-32 opacity-5 rounded-bl-full ${colorClass}`}></div>
-        <h3 className="font-display text-xl font-semibold flex items-center gap-2 mb-4">
-          <Icon className={`w-5 h-5 ${colorClass.split(' ')[0]}`} />
+        <div className={`absolute top-0 right-0 w-24 h-24 opacity-5 rounded-bl-full ${colorClass}`}></div>
+        <h3 className="font-display text-sm font-semibold flex items-center gap-2 mb-3">
+          <Icon className={`w-4 h-4 ${colorClass.split(' ')[0]}`} />
           {title}
         </h3>
-        <ul className="space-y-3">
-          {items.map((item: string, idx: number) => (
-            <li key={idx} className="flex items-start gap-3 text-muted-foreground leading-relaxed">
-              <CheckCircle2 className="w-5 h-5 text-primary/60 shrink-0 mt-0.5" />
-              <span>{item}</span>
-            </li>
-          ))}
+        <ul className="space-y-2">
+          {displayItems.map((item: string, idx: number) => {
+            // Keep only the first 100 characters of each item for brevity
+            const shortItem = item.length > 100 ? item.substring(0, 100) + '...' : item;
+            return (
+              <li key={idx} className="flex items-start gap-2 text-xs text-muted-foreground leading-snug">
+                <CheckCircle2 className="w-4 h-4 text-primary/60 shrink-0 mt-0.5" />
+                <span>{shortItem}</span>
+              </li>
+            );
+          })}
         </ul>
+        {items.length > 3 && (
+          <p className="text-xs text-primary/70 mt-2 italic">+{items.length - 3} more tips in full report</p>
+        )}
       </motion.div>
     );
   };
@@ -118,10 +143,23 @@ export function PlanDisplay({ plan, showActions = true }: { plan: any, showActio
     <div className="space-y-6">
       {showActions && (
         <div className="flex flex-wrap justify-end gap-3 mb-4">
-          <Button variant="outline" className="glass bg-white/50 hover:bg-white/80 hover-elevate" onClick={handleReadReport} disabled={isReading}>
+          <Button 
+            variant="outline" 
+            className="glass bg-white/50 hover:bg-white/80 hover-elevate" 
+            onClick={handleReadReport}
+          >
             <Volume2 className="w-4 h-4 mr-2" />
-            {isReading ? "Reading..." : "Read Report"}
+            {isReading ? "Playing..." : "Read Report"}
           </Button>
+          {isReading && (
+            <Button 
+              variant="outline" 
+              className="glass bg-red-100/80 text-red-600 hover:bg-red-200/80 hover-elevate" 
+              onClick={handleStop}
+            >
+              Stop
+            </Button>
+          )}
           <Button variant="outline" className="glass bg-white/50 hover:bg-white/80 hover-elevate" onClick={handleShare}>
             <Share2 className="w-4 h-4 mr-2" />
             Share Link
@@ -133,13 +171,13 @@ export function PlanDisplay({ plan, showActions = true }: { plan: any, showActio
         </div>
       )}
 
-      <div id="plan-report" className="space-y-6 bg-white/30 rounded-3xl p-2 sm:p-4">
-        <div className="text-center mb-10 pt-4">
-          <h2 className="font-display text-3xl font-bold text-foreground">Your Personalized Wellness Plan</h2>
-          <p className="text-muted-foreground mt-2">Generated by AroMi AI specifically for your goals and lifestyle.</p>
+      <div id="plan-report" className="space-y-4 bg-white/30 rounded-2xl p-3 sm:p-4">
+        <div className="text-center mb-6 pt-2">
+          <h2 className="font-display text-2xl font-bold text-foreground">Your Wellness Plan</h2>
+          <p className="text-xs text-muted-foreground mt-1">Quick guide for your health journey</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Section 
             title="Daily Routine" 
             icon={CheckCircle2} 
