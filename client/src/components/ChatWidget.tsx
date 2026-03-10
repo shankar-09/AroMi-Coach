@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 export function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<{role: 'user'|'ai', content: string}[]>([
-    { role: 'ai', content: "Hi! I'm AroMi, your AI Health & Wellness Coach. I can help you with fitness advice, nutrition tips, sleep guidance, stress management, and more. What health concern can I help you with today? For example: 'I feel tired', 'Help with weight loss', 'Stress relief tips', 'Sleep issues', or anything health-related!" }
+    { role: 'ai', content: "Hi! I'm AroMi, your AI Health & Wellness Coach. Tell me about any health issues or wellness goals you have today, and I'll give you personalized suggestions!" }
   ]);
   const [input, setInput] = useState("");
   const { mutate: sendMessage, isPending } = useChat();

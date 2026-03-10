@@ -24,48 +24,51 @@ export function PlanDisplay({ plan, showActions = true }: { plan: any, showActio
   
   const handleReadReport = async () => {
     try {
-      if (audioRef.paused) {
-        setIsReading(true);
-        const reportText = `Your Personalized Wellness Plan. ${
-          data.dailyRoutine ? `Daily Routine: ${data.dailyRoutine.slice(0, 3).join('. ')}. ` : ''
-        }${
-          data.exerciseSuggestions ? `Exercise: ${data.exerciseSuggestions.slice(0, 2).join('. ')}. ` : ''
-        }${
-          data.nutritionTips ? `Nutrition: ${data.nutritionTips.slice(0, 2).join('. ')}. ` : ''
-        }${
-          data.sleepImprovement ? `Sleep: ${data.sleepImprovement.slice(0, 2).join('. ')}. ` : ''
-        }${
-          data.stressManagement ? `Stress Management: ${data.stressManagement.slice(0, 2).join('. ')}. ` : ''
-        }`;
-        
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: reportText }),
-          credentials: 'include',
-        });
-        
-        if (!res.ok) throw new Error('Failed to generate audio');
-        const { audioUrl } = await res.json();
-        audioRef.src = audioUrl;
-        audioRef.play().catch(() => {
-          toast({ title: "Note", description: "Browser blocked auto-play. Tap to listen." });
-        });
-        toast({ title: "Playing", description: "Listening to your wellness plan..." });
-      } else {
+      if (audioRef.src && !audioRef.paused) {
         audioRef.pause();
         setIsReading(false);
         toast({ title: "Paused", description: "Audio paused." });
+        return;
       }
+
+      setIsReading(true);
+      const reportText = `Your Personalized Wellness Plan. ${
+        data.dailyRoutine ? `Daily Routine: ${data.dailyRoutine.slice(0, 2).join('. ')}. ` : ''
+      }${
+        data.exerciseSuggestions ? `Exercise: ${data.exerciseSuggestions.slice(0, 2).join('. ')}. ` : ''
+      }${
+        data.nutritionTips ? `Nutrition: ${data.nutritionTips.slice(0, 2).join('. ')}. ` : ''
+      }${
+        data.sleepImprovement ? `Sleep: ${data.sleepImprovement.slice(0, 2).join('. ')}. ` : ''
+      }${
+        data.stressManagement ? `Stress Management: ${data.stressManagement.slice(0, 2).join('. ')}. ` : ''
+      }`;
+      
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: reportText }),
+        credentials: 'include',
+      });
+      
+      if (!res.ok) throw new Error('Failed to generate audio');
+      const { audioUrl } = await res.json();
+      
+      audioRef.src = audioUrl;
+      audioRef.onended = () => setIsReading(false);
+      await audioRef.play();
+      
+      toast({ title: "Playing", description: "Listening to your wellness plan..." });
     } catch (err) {
       console.error("TTS Error:", err);
       toast({ title: "Error", description: "Could not read report", variant: "destructive" });
       setIsReading(false);
     }
   };
-  
+
   const handleStop = () => {
     audioRef.pause();
+    audioRef.src = ""; // Clear the source to fully stop
     audioRef.currentTime = 0;
     setIsReading(false);
     toast({ title: "Stopped", description: "Report reading stopped." });
@@ -106,34 +109,34 @@ export function PlanDisplay({ plan, showActions = true }: { plan: any, showActio
 
   const Section = ({ title, icon: Icon, items, colorClass }: any) => {
     if (!items || items.length === 0) return null;
-    // Show only first 2-3 items to keep it compact
-    const displayItems = items.slice(0, 3);
+    // Show only first 2 items to keep it extra compact
+    const displayItems = items.slice(0, 2);
     return (
       <motion.div 
         initial={{ opacity: 0, y: 10 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
-        className="glass p-4 rounded-xl border border-white/50 relative overflow-hidden"
+        className="glass p-3 rounded-xl border border-white/50 relative overflow-hidden"
       >
-        <div className={`absolute top-0 right-0 w-24 h-24 opacity-5 rounded-bl-full ${colorClass}`}></div>
-        <h3 className="font-display text-sm font-semibold flex items-center gap-2 mb-3">
-          <Icon className={`w-4 h-4 ${colorClass.split(' ')[0]}`} />
+        <div className={`absolute top-0 right-0 w-20 h-20 opacity-5 rounded-bl-full ${colorClass}`}></div>
+        <h3 className="font-display text-[13px] font-bold flex items-center gap-2 mb-2">
+          <Icon className={`w-3.5 h-3.5 ${colorClass.split(' ')[0]}`} />
           {title}
         </h3>
-        <ul className="space-y-2">
+        <ul className="space-y-1.5">
           {displayItems.map((item: string, idx: number) => {
-            // Keep only the first 100 characters of each item for brevity
-            const shortItem = item.length > 100 ? item.substring(0, 100) + '...' : item;
+            // Keep only the first 80 characters of each item for brevity
+            const shortItem = item.length > 80 ? item.substring(0, 80) + '...' : item;
             return (
-              <li key={idx} className="flex items-start gap-2 text-xs text-muted-foreground leading-snug">
-                <CheckCircle2 className="w-4 h-4 text-primary/60 shrink-0 mt-0.5" />
+              <li key={idx} className="flex items-start gap-1.5 text-[11px] text-muted-foreground leading-tight">
+                <CheckCircle2 className="w-3 h-3 text-primary/60 shrink-0 mt-0.5" />
                 <span>{shortItem}</span>
               </li>
             );
           })}
         </ul>
-        {items.length > 3 && (
-          <p className="text-xs text-primary/70 mt-2 italic">+{items.length - 3} more tips in full report</p>
+        {items.length > 2 && (
+          <p className="text-[10px] text-primary/70 mt-1.5 italic font-medium">+{items.length - 2} more insights</p>
         )}
       </motion.div>
     );
