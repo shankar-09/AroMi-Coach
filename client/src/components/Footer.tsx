@@ -42,7 +42,11 @@ export function Footer() {
         
         <div className="mt-12 pt-8 border-t border-black/5 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} AroMi AI. Created by <span className="font-semibold text-foreground">Cure Minds</span>. All rights reserved.
+            &copy; {new Date().getFullYear()} AroMi AI. Created by{" "}
+            <span className="font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent px-0.5">
+              Shankar Janamoni
+            </span>
+            . All rights reserved.
           </p>
           <div className="flex gap-4 text-sm text-muted-foreground">
             <span className="hover:text-foreground cursor-pointer transition-colors">Privacy</span>
