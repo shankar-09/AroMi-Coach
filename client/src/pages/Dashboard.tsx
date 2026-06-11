@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
 import { ChatWidget } from "@/components/ChatWidget";
 import { HabitTracker } from "@/components/HabitTracker";
 import { ProgressCharts } from "@/components/ProgressCharts";
 import { PlanDisplay } from "@/components/PlanDisplay";
 import { useAuth } from "@/hooks/use-auth";
-import { useLatestPlan, useGeneratePlan } from "@/hooks/use-plans";
+import { useLatestPlan, useGeneratePlan, PaywallError } from "@/hooks/use-plans";
+import { usePaywall } from "@/hooks/use-paywall";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, Wand2 } from "lucide-react";
+import { Loader2, Wand2, Crown, Zap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const planSchema = z.object({
@@ -29,8 +31,18 @@ export function Dashboard() {
   const { user, isLoading: authLoading } = useAuth();
   const { data: latestPlan, isLoading: planLoading } = useLatestPlan();
   const { mutate: generatePlan, isPending: isGenerating } = useGeneratePlan();
-  
+  const { triggerPaywall } = usePaywall();
+  const { data: usageData } = useQuery<{ usageMap: Record<string, number>; limit: number }>({
+    queryKey: ['/api/usage/status'],
+    queryFn: async () => {
+      const res = await fetch('/api/usage/status', { credentials: 'include' });
+      if (!res.ok) return { usageMap: {}, limit: 5 };
+      return res.json();
+    },
+  });
+
   const [showForm, setShowForm] = useState(false);
+  const [pendingPlanData, setPendingPlanData] = useState<z.infer<typeof planSchema> | null>(null);
 
   const { register, handleSubmit, control, formState: { errors } } = useForm<z.infer<typeof planSchema>>({
     resolver: zodResolver(planSchema),
@@ -41,11 +53,19 @@ export function Dashboard() {
     }
   });
 
-  const onSubmit = (data: z.infer<typeof planSchema>) => {
+  const runGenerate = (data: z.infer<typeof planSchema>) => {
     generatePlan(data, {
-      onSuccess: () => setShowForm(false)
+      onSuccess: () => { setShowForm(false); setPendingPlanData(null); },
+      onError: (err: any) => {
+        if (err instanceof PaywallError) {
+          setPendingPlanData(data);
+          triggerPaywall(err.feature, err.used, () => runGenerate(data));
+        }
+      }
     });
   };
+
+  const onSubmit = (data: z.infer<typeof planSchema>) => runGenerate(data);
 
   if (authLoading || planLoading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
   if (!user) return null; // Protected route handles redirect in App.tsx
@@ -60,7 +80,48 @@ export function Dashboard() {
         
         {/* Top Section: Greeting & Habit Tracker */}
         <div>
-          <h1 className="text-3xl font-display font-bold mb-6">Hello, {user.email.split('@')[0]}!</h1>
+          <h1 className="text-3xl font-display font-bold mb-4">Hello, {user.email.split('@')[0]}!</h1>
+
+          {/* Usage Status Banner */}
+          {usageData && (
+            <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-primary/5 to-secondary/5 border border-primary/10">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <Zap className="w-4 h-4 text-primary" />
+                <span className="text-sm font-semibold text-foreground">Free Usage Remaining</span>
+                <span className="text-xs text-muted-foreground ml-auto">5 uses per feature free · then ₹1/day or ₹25/mo Ultra</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: "plan", label: "Plan" },
+                  { key: "chat", label: "Chat" },
+                  { key: "food_scanner", label: "Food" },
+                  { key: "blood_pressure", label: "BP Checker" },
+                  { key: "barcode", label: "Barcode" },
+                ].map(({ key, label }) => {
+                  const used = usageData.usageMap[key] ?? 0;
+                  const remaining = Math.max(0, usageData.limit - used);
+                  const isFull = remaining === 0;
+                  return (
+                    <div
+                      key={key}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ${
+                        isFull
+                          ? "bg-red-50 text-red-600 border-red-200"
+                          : remaining <= 2
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : "bg-green-50 text-green-700 border-green-200"
+                      }`}
+                    >
+                      {isFull ? <Crown className="w-3 h-3" /> : <span className="w-3 h-3 text-center leading-none">{remaining}</span>}
+                      {label}
+                      {isFull && <span className="text-[10px] font-normal opacity-75">Locked</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <HabitTracker />
         </div>
 
