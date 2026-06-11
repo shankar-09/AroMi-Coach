@@ -27,6 +27,7 @@ export interface IStorage {
   hasActiveAccess(userId: number, feature: string): Promise<boolean>;
   createSubscription(userId: number, type: string, feature: string | null, utrId: string, amountInr: number, validUntil: Date): Promise<Subscription>;
   getUserUsageMap(userId: number): Promise<Record<string, number>>;
+  isUtrAlreadyUsed(utrId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -153,6 +154,14 @@ export class DatabaseStorage implements IStorage {
     const map: Record<string, number> = {};
     rows.forEach(r => { map[r.feature] = r.count; });
     return map;
+  }
+
+  async isUtrAlreadyUsed(utrId: string): Promise<boolean> {
+    const rows = await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.utrId, utrId));
+    return rows.length > 0;
   }
 }
 

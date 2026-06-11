@@ -104,7 +104,53 @@ export async function registerRoutes(
       const { type, feature, utrId, amountInr } = req.body;
       if (!type || !utrId || !amountInr) return res.status(400).json({ message: "Missing fields" });
       if (!['daily', 'ultra'].includes(type)) return res.status(400).json({ message: "Invalid type" });
-      if (utrId.trim().length < 8) return res.status(400).json({ message: "Invalid UTR ID" });
+
+      const utr = utrId.trim();
+
+      // ── UTR format validation ──────────────────────────────────────────
+      // Standard UPI UTR: exactly 12 digits, all numeric
+      if (!/^\d{12}$/.test(utr)) {
+        return res.status(400).json({
+          message: "Invalid UTR format. A valid UPI Transaction ID is exactly 12 digits (numbers only).",
+          field: "utrId"
+        });
+      }
+
+      // Reject obviously fake/random patterns
+      // 1. All same digit: "111111111111", "000000000000"
+      if (/^(\d)\1{11}$/.test(utr)) {
+        return res.status(400).json({ message: "Invalid transaction ID. Please enter the real UTR from your UPI app.", field: "utrId" });
+      }
+      // 2. Simple ascending sequences: 012345678901, 123456789012
+      const digits = utr.split('').map(Number);
+      let isAscending = true, isDescending = true;
+      for (let i = 1; i < digits.length; i++) {
+        if (digits[i] !== (digits[i - 1] + 1) % 10) isAscending = false;
+        if (digits[i] !== (digits[i - 1] - 1 + 10) % 10) isDescending = false;
+      }
+      if (isAscending || isDescending) {
+        return res.status(400).json({ message: "Invalid transaction ID. Please enter the real UTR from your UPI app.", field: "utrId" });
+      }
+      // 3. Repeating 2-digit pattern: "121212121212", "345634563456"
+      const twoDigit = utr.substring(0, 2);
+      if (utr === twoDigit.repeat(6)) {
+        return res.status(400).json({ message: "Invalid transaction ID. Please enter the real UTR from your UPI app.", field: "utrId" });
+      }
+      // 4. Too low entropy — more than 9 of the same digit
+      const digitFreq = digits.reduce((acc, d) => { acc[d] = (acc[d] || 0) + 1; return acc; }, {} as Record<number, number>);
+      if (Math.max(...Object.values(digitFreq)) >= 9) {
+        return res.status(400).json({ message: "Invalid transaction ID. Please enter the real UTR from your UPI app.", field: "utrId" });
+      }
+
+      // ── Duplicate UTR check ────────────────────────────────────────────
+      const alreadyUsed = await storage.isUtrAlreadyUsed(utr);
+      if (alreadyUsed) {
+        return res.status(400).json({
+          message: "This transaction ID has already been used. Each payment can only be used once.",
+          field: "utrId"
+        });
+      }
+      // ──────────────────────────────────────────────────────────────────
 
       const userId: number = req.session.userId!;
       const now = new Date();
@@ -115,7 +161,7 @@ export async function registerRoutes(
       const sub = await storage.createSubscription(
         userId, type,
         type === 'daily' ? (feature || null) : null,
-        utrId.trim(), amountInr, validUntil
+        utr, amountInr, validUntil
       );
       res.status(201).json({ success: true, subscription: sub });
     } catch (err) {

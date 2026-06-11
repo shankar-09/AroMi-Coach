@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Zap, Copy, CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import { Crown, Zap, Copy, CheckCircle2, Loader2, Sparkles, AlertCircle, Info } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const FEATURE_LABELS: Record<string, string> = {
@@ -16,7 +16,6 @@ const FEATURE_LABELS: Record<string, string> = {
 
 const FREE_LIMIT = 5;
 const UPI_ID = "shankarjanamoni2006-1@okicici";
-const UPI_NAME = "Shankar Janamoni";
 
 type Plan = "daily" | "ultra";
 
@@ -28,6 +27,27 @@ interface Props {
   onSuccess: () => void;
 }
 
+/** Returns a validation error string, or null if valid */
+function validateUTR(utr: string): string | null {
+  if (utr.length === 0) return null; // empty — don't show error yet
+  if (!/^\d+$/.test(utr)) return "UTR must contain digits only — no letters or symbols.";
+  if (utr.length < 12) return `${12 - utr.length} more digit${12 - utr.length !== 1 ? "s" : ""} needed.`;
+  if (utr.length > 12) return "UTR must be exactly 12 digits.";
+  // All same digit
+  if (/^(\d)\1{11}$/.test(utr)) return "This doesn't look like a real transaction ID.";
+  // Simple ascending/descending
+  const digits = utr.split("").map(Number);
+  let asc = true, desc = true;
+  for (let i = 1; i < digits.length; i++) {
+    if (digits[i] !== (digits[i - 1] + 1) % 10) asc = false;
+    if (digits[i] !== (digits[i - 1] - 1 + 10) % 10) desc = false;
+  }
+  if (asc || desc) return "This doesn't look like a real transaction ID.";
+  // Repeating 2-digit pattern
+  if (utr === utr.substring(0, 2).repeat(6)) return "This doesn't look like a real transaction ID.";
+  return null; // valid
+}
+
 export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: Props) {
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [utrId, setUtrId] = useState("");
@@ -36,6 +56,8 @@ export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: P
   const { toast } = useToast();
 
   const featureLabel = FEATURE_LABELS[feature] ?? feature;
+  const utrError = validateUTR(utrId);
+  const utrIsValid = utrId.length === 12 && utrError === null;
 
   const copyUpi = async () => {
     await navigator.clipboard.writeText(UPI_ID);
@@ -43,13 +65,14 @@ export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: P
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleUtrChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Only allow digits, max 12
+    const val = e.target.value.replace(/\D/g, "").slice(0, 12);
+    setUtrId(val);
+  };
+
   const handleSubmit = async () => {
-    if (!selectedPlan) return;
-    const trimmedUtr = utrId.trim();
-    if (trimmedUtr.length < 8) {
-      toast({ title: "Invalid UTR", description: "Enter the transaction ID from your UPI app (8+ characters).", variant: "destructive" });
-      return;
-    }
+    if (!selectedPlan || !utrIsValid) return;
     setSubmitting(true);
     try {
       const res = await fetch("/api/payment/submit", {
@@ -59,20 +82,31 @@ export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: P
         body: JSON.stringify({
           type: selectedPlan,
           feature: selectedPlan === "daily" ? feature : null,
-          utrId: trimmedUtr,
+          utrId,
           amountInr: selectedPlan === "daily" ? 1 : 25,
         }),
       });
+      const d = await res.json();
       if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.message || "Submission failed");
+        toast({
+          title: "Payment not accepted",
+          description: d.message || "Submission failed",
+          variant: "destructive",
+        });
+        return;
       }
-      toast({ title: "✅ Access Unlocked!", description: selectedPlan === "daily" ? `${featureLabel} unlocked for today.` : "Ultra subscription activated for 30 days!" });
+      toast({
+        title: "✅ Access Unlocked!",
+        description:
+          selectedPlan === "daily"
+            ? `${featureLabel} unlocked for today.`
+            : "Ultra subscription activated for 30 days!",
+      });
       setUtrId("");
       setSelectedPlan(null);
       onSuccess();
-    } catch (err: any) {
-      toast({ title: "Submission failed", description: err.message, variant: "destructive" });
+    } catch {
+      toast({ title: "Network error", description: "Please try again.", variant: "destructive" });
     } finally {
       setSubmitting(false);
     }
@@ -96,7 +130,8 @@ export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: P
             <span className="font-display font-bold text-lg">Usage Limit Reached</span>
           </div>
           <p className="text-white/80 text-sm">
-            You've used <strong>{usedCount}/{FREE_LIMIT}</strong> free uses of <strong>{featureLabel}</strong>.
+            You've used <strong>{usedCount}/{FREE_LIMIT}</strong> free uses of{" "}
+            <strong>{featureLabel}</strong>.
           </p>
           <p className="text-white/70 text-xs mt-1">Choose a plan below to keep using it.</p>
         </div>
@@ -148,7 +183,13 @@ export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: P
           {selectedPlan === "ultra" && (
             <div className="text-xs text-muted-foreground bg-secondary/5 rounded-xl p-3 space-y-1 border border-secondary/20">
               <p className="font-semibold text-secondary mb-1.5">Ultra includes:</p>
-              {["All 5 features unlimited", "AI Chat Voice Mode", "Priority AI responses", "Upcoming features early access", "Progress analytics (30 days)"].map((f, i) => (
+              {[
+                "All 5 features unlimited",
+                "AI Chat Voice Mode",
+                "Priority AI responses",
+                "Upcoming features early access",
+                "Progress analytics (30 days)",
+              ].map((f, i) => (
                 <p key={i}>✓ {f}</p>
               ))}
             </div>
@@ -189,34 +230,88 @@ export function PaywallModal({ open, feature, usedCount, onClose, onSuccess }: P
                       onClick={copyUpi}
                       className="shrink-0 p-1.5 rounded-lg hover:bg-gray-100 transition-colors text-muted-foreground"
                     >
-                      {copied ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                      {copied ? (
+                        <CheckCircle2 className="w-4 h-4 text-green-500" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground text-center">Scan or copy the UPI ID · Pay using any UPI app</p>
+                  <p className="text-[11px] text-muted-foreground text-center">
+                    Scan or copy the UPI ID · Pay using any UPI app
+                  </p>
                 </div>
 
                 {/* UTR input */}
                 <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-foreground">Enter Transaction ID (UTR)</label>
-                  <p className="text-xs text-muted-foreground">After paying, paste the transaction/UTR ID from your UPI app</p>
-                  <Input
-                    value={utrId}
-                    onChange={(e) => setUtrId(e.target.value)}
-                    placeholder="e.g. 407812345678"
-                    className="font-mono text-sm"
-                    maxLength={30}
-                  />
+                  <label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                    Enter UPI Transaction ID (UTR)
+                    <span className="text-[10px] font-normal text-muted-foreground bg-gray-100 px-1.5 py-0.5 rounded-full">
+                      12 digits
+                    </span>
+                  </label>
+
+                  {/* Info box */}
+                  <div className="flex items-start gap-2 p-2.5 bg-blue-50 rounded-xl border border-blue-100 text-xs text-blue-700">
+                    <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <p>
+                      After paying, open your UPI app → tap the transaction → copy the 12-digit UTR/Transaction ID.
+                    </p>
+                  </div>
+
+                  <div className="relative">
+                    <Input
+                      value={utrId}
+                      onChange={handleUtrChange}
+                      placeholder="e.g. 407812345678"
+                      className={`font-mono text-sm pr-10 ${
+                        utrId.length > 0 && utrError
+                          ? "border-red-400 focus-visible:ring-red-300"
+                          : utrIsValid
+                          ? "border-green-400 focus-visible:ring-green-300"
+                          : ""
+                      }`}
+                      inputMode="numeric"
+                      maxLength={12}
+                    />
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                      {utrIsValid ? (
+                        <CheckCircle2 className="w-4 h-4 text-green-500" />
+                      ) : utrId.length > 0 && utrError ? (
+                        <AlertCircle className="w-4 h-4 text-red-400" />
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Live digit counter / error */}
+                  <div className="flex items-center justify-between">
+                    {utrId.length > 0 && utrError ? (
+                      <p className="text-xs text-red-500 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> {utrError}
+                      </p>
+                    ) : utrIsValid ? (
+                      <p className="text-xs text-green-600 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Looks good — submit to unlock
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {utrId.length}/12 digits entered
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <Button
                   onClick={handleSubmit}
-                  disabled={submitting || utrId.trim().length < 8}
-                  className="w-full h-11 font-semibold bg-gradient-to-r from-primary to-secondary text-white shadow-lg shadow-primary/25"
+                  disabled={submitting || !utrIsValid}
+                  className="w-full h-11 font-semibold bg-gradient-to-r from-primary to-secondary text-white shadow-lg shadow-primary/25 disabled:opacity-50"
                 >
                   {submitting ? (
-                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Activating…</>
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Verifying…
+                    </>
                   ) : (
-                    `Confirm Payment & Unlock`
+                    "Confirm Payment & Unlock"
                   )}
                 </Button>
               </motion.div>

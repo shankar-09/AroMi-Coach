@@ -32,10 +32,10 @@ export function Footer() {
           <div>
             <h4 className="font-display font-semibold text-lg mb-4">About</h4>
             <p className="text-muted-foreground flex items-center gap-2 mb-2">
-              <Sparkles className="w-4 h-4 text-secondary" /> Hackathon Project
+              <Heart className="w-4 h-4 text-destructive" /> Built for healthy you
             </p>
             <p className="text-muted-foreground flex items-center gap-2">
-              <Heart className="w-4 h-4 text-destructive" /> Built for better health
+              <Sparkles className="w-4 h-4 text-secondary" /> and healthy for your loved one's
             </p>
           </div>
         </div>
