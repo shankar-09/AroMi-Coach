@@ -156,6 +156,36 @@ export const api = {
       },
     },
   },
+  barcode: {
+    lookup: {
+      method: 'GET' as const,
+      path: '/api/barcode/lookup/:barcode' as const,
+      responses: {
+        200: z.object({
+          barcode: z.string(),
+          productName: z.string(),
+          brand: z.string().optional(),
+          servingSize: z.string().optional(),
+          nutrition: z.object({
+            calories: z.number().nullable().optional(),
+            protein: z.number().nullable().optional(),
+            carbs: z.number().nullable().optional(),
+            fat: z.number().nullable().optional(),
+            fiber: z.number().nullable().optional(),
+            sugar: z.number().nullable().optional(),
+            sodium: z.number().nullable().optional(),
+          }).optional(),
+          vitamins: z.array(z.string()).optional(),
+          recommendation: z.object({
+            verdict: z.enum(['yes', 'moderate', 'no']),
+            reason: z.string(),
+          }).optional(),
+        }),
+        404: errorSchemas.notFound,
+        401: errorSchemas.unauthorized,
+      },
+    },
+  },
   chat: {
     send: {
       method: 'POST' as const,

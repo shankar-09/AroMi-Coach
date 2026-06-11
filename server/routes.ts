@@ -234,6 +234,74 @@ Key responsibilities:
     }
   });
 
+  // Barcode Lookup Route
+  app.get('/api/barcode/lookup/:barcode', requireAuth, async (req, res) => {
+    const { barcode } = req.params;
+    try {
+      // Fetch from Open Food Facts (free, no API key)
+      const offRes = await fetch(
+        `https://world.openfoodfacts.org/api/v0/product/${barcode}.json`,
+        { headers: { 'User-Agent': 'AroMiAI/1.0 (health wellness app)' } }
+      );
+      const offData = await offRes.json() as any;
+
+      if (offData.status === 0 || !offData.product) {
+        return res.status(404).json({ message: 'Product not found in database. Try scanning a packaged food item.' });
+      }
+
+      const p = offData.product;
+      const n = p.nutriments || {};
+
+      const nutrition = {
+        calories: n['energy-kcal_100g'] ?? n['energy-kcal'] ?? null,
+        protein: n['proteins_100g'] ?? null,
+        carbs: n['carbohydrates_100g'] ?? null,
+        fat: n['fat_100g'] ?? null,
+        fiber: n['fiber_100g'] ?? null,
+        sugar: n['sugars_100g'] ?? null,
+        sodium: n['sodium_100g'] != null ? Math.round(n['sodium_100g'] * 1000) : null,
+      };
+
+      // Build vitamins list from nutriments keys
+      const vitaminKeys = Object.keys(n).filter(k => k.startsWith('vitamin') && k.endsWith('_100g') && n[k] > 0);
+      const vitamins = vitaminKeys.map(k => k.replace('_100g', '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+
+      const productName = p.product_name || p.product_name_en || 'Unknown Product';
+      const brand = p.brands || undefined;
+      const servingSize = p.serving_size || undefined;
+
+      // Ask OpenAI for a health verdict
+      const nutritionSummary = `Product: ${productName}. Per 100g — Calories: ${nutrition.calories ?? 'unknown'} kcal, Protein: ${nutrition.protein ?? 'unknown'}g, Carbs: ${nutrition.carbs ?? 'unknown'}g, Sugar: ${nutrition.sugar ?? 'unknown'}g, Fat: ${nutrition.fat ?? 'unknown'}g, Fiber: ${nutrition.fiber ?? 'unknown'}g, Sodium: ${nutrition.sodium ?? 'unknown'}mg.`;
+
+      const aiRes = await openai.chat.completions.create({
+        model: 'gpt-5.1',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a nutrition expert. Based on food nutrition data, give a short verdict on whether someone should eat this product. Respond with JSON only: { "verdict": "yes" | "moderate" | "no", "reason": "one sentence explanation" }',
+          },
+          { role: 'user', content: nutritionSummary },
+        ],
+        response_format: { type: 'json_object' },
+      });
+
+      const recommendation = JSON.parse(aiRes.choices[0].message.content || '{"verdict":"moderate","reason":"Nutritional data available but verdict unclear."}');
+
+      res.status(200).json({
+        barcode,
+        productName,
+        brand,
+        servingSize,
+        nutrition,
+        vitamins,
+        recommendation,
+      });
+    } catch (err) {
+      console.error('Barcode lookup error:', err);
+      res.status(500).json({ message: 'Failed to lookup product' });
+    }
+  });
+
   // Text-to-Speech Route (for reading report)
   app.post(api.tts.generate.path, requireAuth, async (req, res) => {
     try {

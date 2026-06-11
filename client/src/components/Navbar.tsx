@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Activity, Menu, X, LogOut, User as UserIcon } from "lucide-react";
+import { Activity, Menu, X, LogOut, User as UserIcon, LayoutDashboard, Camera, Heart, ScanBarcode } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -26,13 +26,22 @@ export function Navbar() {
           </Link>
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-8">
+          <div className="hidden md:flex items-center gap-6">
             <Link href="/" className={`font-medium transition-colors ${location === '/' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Home</Link>
             {user && (
               <>
-                <Link href="/dashboard" className={`font-medium transition-colors ${location === '/dashboard' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Dashboard</Link>
-                <Link href="/food-scanner" className={`font-medium transition-colors ${location === '/food-scanner' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Food Scanner</Link>
-                <Link href="/blood-pressure" className={`font-medium transition-colors ${location === '/blood-pressure' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>BP Checker</Link>
+                <Link href="/dashboard" className={`flex items-center gap-1.5 font-medium transition-colors ${location === '/dashboard' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <LayoutDashboard className="w-4 h-4" />Dashboard
+                </Link>
+                <Link href="/food-scanner" className={`flex items-center gap-1.5 font-medium transition-colors ${location === '/food-scanner' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <Camera className="w-4 h-4" />Food Scanner
+                </Link>
+                <Link href="/blood-pressure" className={`flex items-center gap-1.5 font-medium transition-colors ${location === '/blood-pressure' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <Heart className="w-4 h-4" />BP Checker
+                </Link>
+                <Link href="/barcode-scanner" className={`flex items-center gap-1.5 font-medium transition-colors ${location === '/barcode-scanner' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <ScanBarcode className="w-4 h-4" />Barcode
+                </Link>
               </>
             )}
             
@@ -77,9 +86,18 @@ export function Navbar() {
             <Link href="/" onClick={toggleMenu} className="font-medium p-2 text-lg">Home</Link>
             {user && (
               <>
-                <Link href="/dashboard" onClick={toggleMenu} className="font-medium p-2 text-lg">Dashboard</Link>
-                <Link href="/food-scanner" onClick={toggleMenu} className="font-medium p-2 text-lg">Food Scanner</Link>
-                <Link href="/blood-pressure" onClick={toggleMenu} className="font-medium p-2 text-lg">BP Checker</Link>
+                <Link href="/dashboard" onClick={toggleMenu} className="font-medium p-2 text-lg flex items-center gap-2">
+                  <LayoutDashboard className="w-5 h-5 text-primary" />Dashboard
+                </Link>
+                <Link href="/food-scanner" onClick={toggleMenu} className="font-medium p-2 text-lg flex items-center gap-2">
+                  <Camera className="w-5 h-5 text-green-500" />Food Scanner
+                </Link>
+                <Link href="/blood-pressure" onClick={toggleMenu} className="font-medium p-2 text-lg flex items-center gap-2">
+                  <Heart className="w-5 h-5 text-red-500" />BP Checker
+                </Link>
+                <Link href="/barcode-scanner" onClick={toggleMenu} className="font-medium p-2 text-lg flex items-center gap-2">
+                  <ScanBarcode className="w-5 h-5 text-amber-500" />Barcode Scanner
+                </Link>
               </>
             )}
             <hr className="border-border/50" />
