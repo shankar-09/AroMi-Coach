@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -14,79 +14,114 @@ export function BarcodeScanner() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const readerRef = useRef<any>(null);
-  const controlsRef = useRef<any>(null);
+  // Guard flag — prevents multiple lookups when barcode fires on multiple frames
+  const hasScannedRef = useRef(false);
 
   useEffect(() => {
-    return () => stopScanner();
+    return () => stopCamera();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const stopScanner = () => {
-    try { controlsRef.current?.stop(); } catch {}
-    readerRef.current = null;
-    controlsRef.current = null;
-    setScanning(false);
-  };
-
-  const startScanner = async () => {
-    setError(null);
-    setResult(null);
-    setScanning(true);
-    try {
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
-      const reader = new BrowserMultiFormatReader();
-      readerRef.current = reader;
-
-      // Get available cameras and prefer rear-facing
-      const devices = await BrowserMultiFormatReader.listVideoInputDevices();
-      const deviceId = devices.find(d =>
-        d.label.toLowerCase().includes("back") ||
-        d.label.toLowerCase().includes("rear") ||
-        d.label.toLowerCase().includes("environment")
-      )?.deviceId ?? devices[0]?.deviceId ?? undefined;
-
-      controlsRef.current = await reader.decodeFromVideoDevice(
-        deviceId,
-        videoRef.current!,
-        (res, err) => {
-          if (res) {
-            const barcode = res.getText();
-            stopScanner();
-            lookupBarcode(barcode);
-          }
-        }
-      );
-    } catch (err: any) {
-      setError("Camera access denied. Please allow camera permissions and try again.");
-      setScanning(false);
+  const stopCamera = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
     }
-  };
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setScanning(false);
+  }, []);
 
-  const lookupBarcode = async (barcode: string) => {
+  const lookupBarcode = useCallback(async (barcode: string) => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/barcode/lookup/${encodeURIComponent(barcode)}`, {
         credentials: "include",
       });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Product not found");
-      }
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Product not found");
       setResult(data);
     } catch (err: any) {
-      setError(err.message || "Product not found in database. Try scanning again.");
+      setError(err.message || "Product not found. Try scanning again.");
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const startScanner = async () => {
+    setError(null);
+    setResult(null);
+    hasScannedRef.current = false;
+
+    try {
+      // 1. Open camera with rear-facing preference
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+      });
+      streamRef.current = stream;
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.setAttribute("playsinline", "true");
+        await videoRef.current.play();
+      }
+      setScanning(true);
+
+      // 2. Lazy-load ZXing (only loads once, cached by Vite)
+      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      readerRef.current = new BrowserMultiFormatReader();
+
+      // 3. Poll canvas frames — avoids the ZXing decodeFromVideoDevice race condition
+      //    where controlsRef isn't assigned yet when the first decode fires.
+      intervalRef.current = setInterval(async () => {
+        if (hasScannedRef.current) return;
+
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        try {
+          const decoded = await readerRef.current.decodeFromCanvas(canvas);
+          if (decoded && !hasScannedRef.current) {
+            hasScannedRef.current = true; // lock immediately to prevent re-entry
+            const barcode = decoded.getText();
+            stopCamera();
+            lookupBarcode(barcode);
+          }
+        } catch {
+          // ZXing throws NotFoundException on every frame with no barcode — that's expected
+        }
+      }, 400);
+    } catch {
+      setError("Camera access denied. Please allow camera permissions and try again.");
+      stopCamera();
     }
   };
 
   const reset = () => {
-    stopScanner();
+    stopCamera();
     setResult(null);
     setError(null);
+    hasScannedRef.current = false;
   };
 
   const verdict = result?.recommendation?.verdict;
@@ -94,7 +129,7 @@ export function BarcodeScanner() {
   const isModerate = verdict === "moderate";
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-amber-50/80 to-white dark:from-slate-950 dark:to-slate-900">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-amber-50/80 to-white">
       <Navbar />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-12 pt-28">
@@ -109,22 +144,24 @@ export function BarcodeScanner() {
         </motion.div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Camera panel */}
+          {/* ── Camera panel ── */}
           <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
             <Card className="p-6 bg-white/60 backdrop-blur-sm border border-white/30 shadow-md">
               <h3 className="font-semibold text-lg mb-4">Camera Scanner</h3>
 
               {/* Video viewport */}
-              <div className="relative w-full aspect-video bg-black/80 rounded-xl overflow-hidden mb-4">
+              <div className="relative w-full aspect-video bg-gray-900 rounded-xl overflow-hidden mb-4">
                 <video
                   ref={videoRef}
                   className={`w-full h-full object-cover ${scanning ? "block" : "hidden"}`}
                   muted
                   playsInline
                 />
+                {/* Hidden canvas used only for ZXing frame grabs */}
+                <canvas ref={canvasRef} className="hidden" />
 
                 {!scanning && !loading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-white/60 gap-3">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-white/50 gap-3">
                     <ScanBarcode className="w-16 h-16 opacity-40" />
                     <p className="text-sm">Camera inactive</p>
                   </div>
@@ -132,23 +169,30 @@ export function BarcodeScanner() {
 
                 {scanning && (
                   <div className="absolute inset-0 pointer-events-none">
-                    <div className="absolute inset-6 border-2 border-amber-400/80 rounded-lg" />
+                    {/* Aim box */}
+                    <div className="absolute inset-8 border-2 border-amber-400 rounded-lg opacity-80" />
+                    {/* Corner accents */}
+                    <div className="absolute top-8 left-8 w-6 h-6 border-t-4 border-l-4 border-amber-400 rounded-tl" />
+                    <div className="absolute top-8 right-8 w-6 h-6 border-t-4 border-r-4 border-amber-400 rounded-tr" />
+                    <div className="absolute bottom-8 left-8 w-6 h-6 border-b-4 border-l-4 border-amber-400 rounded-bl" />
+                    <div className="absolute bottom-8 right-8 w-6 h-6 border-b-4 border-r-4 border-amber-400 rounded-br" />
+                    {/* Scan line */}
                     <motion.div
-                      animate={{ top: ["20%", "80%", "20%"] }}
-                      transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                      className="absolute left-6 right-6 h-0.5 bg-amber-400/90"
+                      animate={{ top: ["30%", "70%", "30%"] }}
+                      transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                      className="absolute left-8 right-8 h-0.5 bg-amber-400 opacity-90"
                       style={{ position: "absolute" }}
                     />
                     <p className="absolute bottom-2 left-0 right-0 text-center text-xs text-white bg-black/50 py-1">
-                      Scanning… point at barcode
+                      Scanning… align barcode within the box
                     </p>
                   </div>
                 )}
 
                 {loading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-white gap-3">
-                    <Loader2 className="w-10 h-10 animate-spin" />
-                    <p className="text-sm">Looking up product…</p>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-white gap-3">
+                    <Loader2 className="w-10 h-10 animate-spin text-amber-400" />
+                    <p className="text-sm font-medium">Looking up product…</p>
                   </div>
                 )}
               </div>
@@ -159,18 +203,19 @@ export function BarcodeScanner() {
                   <Button
                     onClick={startScanner}
                     className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+                    data-testid="button-start-scanning"
                   >
                     <ScanBarcode className="w-4 h-4 mr-2" />
                     Start Scanning
                   </Button>
                 )}
                 {scanning && (
-                  <Button variant="destructive" onClick={stopScanner} className="flex-1">
+                  <Button variant="destructive" onClick={stopCamera} className="flex-1" data-testid="button-stop-camera">
                     Stop Camera
                   </Button>
                 )}
                 {(result || error) && (
-                  <Button variant="outline" onClick={reset} className="flex-1">
+                  <Button variant="outline" onClick={reset} className="flex-1" data-testid="button-scan-again">
                     <RotateCcw className="w-4 h-4 mr-2" />
                     Scan Again
                   </Button>
@@ -178,20 +223,20 @@ export function BarcodeScanner() {
               </div>
 
               {error && (
-                <p className="mt-3 text-sm text-red-500 bg-red-50 dark:bg-red-950/30 rounded-lg p-3">
+                <p className="mt-3 text-sm text-red-500 bg-red-50 rounded-lg p-3" data-testid="text-error">
                   {error}
                 </p>
               )}
 
-              <div className="mt-4 p-3 bg-amber-50/70 dark:bg-amber-950/30 rounded-lg text-xs text-muted-foreground space-y-1">
-                <p>✅ Works with biscuits, chips, energy drinks, protein powders, cereals & more</p>
+              <div className="mt-4 p-3 bg-amber-50 rounded-lg text-xs text-muted-foreground space-y-1">
+                <p>✅ Works with biscuits, chips, drinks, protein powders, cereals & more</p>
                 <p>📦 Point camera at the barcode on the back/side of the package</p>
-                <p>💡 Ensure good lighting for faster scanning</p>
+                <p>💡 Ensure good lighting and hold steady for faster scanning</p>
               </div>
             </Card>
           </motion.div>
 
-          {/* Results panel */}
+          {/* ── Results panel ── */}
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
             <AnimatePresence mode="wait">
               {result ? (
@@ -201,41 +246,39 @@ export function BarcodeScanner() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   className="space-y-4"
+                  data-testid="section-result"
                 >
                   {/* Product name */}
-                  <Card className="p-5 bg-white/60 backdrop-blur-sm border border-white/30">
+                  <Card className="p-5 bg-white/70 border border-white/40 shadow-sm">
                     <p className="text-xs text-muted-foreground mb-1">Product</p>
-                    <h2 className="text-xl font-bold">{result.productName}</h2>
-                    {result.brand && <p className="text-sm text-muted-foreground">{result.brand}</p>}
+                    <h2 className="text-xl font-bold text-foreground">{result.productName}</h2>
+                    {result.brand && <p className="text-sm text-muted-foreground mt-0.5">{result.brand}</p>}
                     {result.servingSize && (
-                      <p className="text-xs text-muted-foreground mt-1">Serving: {result.servingSize}</p>
+                      <p className="text-xs text-muted-foreground mt-1">Serving size: {result.servingSize}</p>
                     )}
                   </Card>
 
                   {/* AI Verdict */}
                   {result.recommendation && (
                     <Card
-                      className={`p-5 border ${
+                      className={`p-5 border shadow-sm ${
                         isHealthy
-                          ? "bg-green-50/60 border-green-200/60"
+                          ? "bg-green-50 border-green-200"
                           : isModerate
-                          ? "bg-yellow-50/60 border-yellow-200/60"
-                          : "bg-red-50/60 border-red-200/60"
+                          ? "bg-yellow-50 border-yellow-200"
+                          : "bg-red-50 border-red-200"
                       }`}
+                      data-testid="card-verdict"
                     >
                       <div className="flex items-center gap-2 mb-2">
                         {isHealthy ? (
-                          <ShieldCheck className="w-5 h-5 text-green-600" />
+                          <ShieldCheck className="w-5 h-5 text-green-600 shrink-0" />
                         ) : (
-                          <ShieldAlert className={`w-5 h-5 ${isModerate ? "text-yellow-600" : "text-red-500"}`} />
+                          <ShieldAlert className={`w-5 h-5 shrink-0 ${isModerate ? "text-yellow-600" : "text-red-500"}`} />
                         )}
                         <span
                           className={`font-bold text-base ${
-                            isHealthy
-                              ? "text-green-700"
-                              : isModerate
-                              ? "text-yellow-700"
-                              : "text-red-600"
+                            isHealthy ? "text-green-700" : isModerate ? "text-yellow-700" : "text-red-600"
                           }`}
                         >
                           {isHealthy
@@ -245,35 +288,79 @@ export function BarcodeScanner() {
                             : "❌ Avoid or Limit"}
                         </span>
                       </div>
-                      <p className="text-sm text-muted-foreground">{result.recommendation.reason}</p>
+                      <p className="text-sm text-muted-foreground leading-relaxed">
+                        {result.recommendation.reason}
+                      </p>
                     </Card>
                   )}
 
-                  {/* Nutrition grid */}
+                  {/* Nutrition grid — uses STATIC class names so Tailwind doesn't purge them */}
                   {result.nutrition && (
-                    <Card className="p-5 bg-white/60 backdrop-blur-sm border border-white/30">
-                      <h4 className="font-semibold mb-3 text-sm">Nutrition (per 100g)</h4>
+                    <Card className="p-5 bg-white/70 border border-white/40 shadow-sm">
+                      <h4 className="font-semibold mb-3 text-sm text-foreground">Nutrition per 100g</h4>
                       <div className="grid grid-cols-2 gap-2">
                         {result.nutrition.calories != null && (
-                          <NutrientBox icon={<Flame className="w-4 h-4 text-orange-500" />} label="Calories" value={`${result.nutrition.calories} kcal`} color="orange" />
+                          <div className="flex items-center gap-2 bg-orange-50 rounded-lg p-2 border border-orange-100">
+                            <Flame className="w-4 h-4 text-orange-500 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Calories</p>
+                              <p className="text-sm font-bold text-orange-600">{result.nutrition.calories} kcal</p>
+                            </div>
+                          </div>
                         )}
                         {result.nutrition.protein != null && (
-                          <NutrientBox icon={<Beef className="w-4 h-4 text-red-500" />} label="Protein" value={`${result.nutrition.protein}g`} color="red" />
+                          <div className="flex items-center gap-2 bg-red-50 rounded-lg p-2 border border-red-100">
+                            <Beef className="w-4 h-4 text-red-500 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Protein</p>
+                              <p className="text-sm font-bold text-red-600">{result.nutrition.protein}g</p>
+                            </div>
+                          </div>
                         )}
                         {result.nutrition.carbs != null && (
-                          <NutrientBox icon={<Wheat className="w-4 h-4 text-yellow-600" />} label="Carbs" value={`${result.nutrition.carbs}g`} color="yellow" />
+                          <div className="flex items-center gap-2 bg-yellow-50 rounded-lg p-2 border border-yellow-100">
+                            <Wheat className="w-4 h-4 text-yellow-600 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Carbs</p>
+                              <p className="text-sm font-bold text-yellow-700">{result.nutrition.carbs}g</p>
+                            </div>
+                          </div>
                         )}
                         {result.nutrition.sugar != null && (
-                          <NutrientBox icon={<Droplet className="w-4 h-4 text-pink-500" />} label="Sugar" value={`${result.nutrition.sugar}g`} color="pink" />
+                          <div className="flex items-center gap-2 bg-pink-50 rounded-lg p-2 border border-pink-100">
+                            <Droplet className="w-4 h-4 text-pink-500 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Sugar</p>
+                              <p className="text-sm font-bold text-pink-600">{result.nutrition.sugar}g</p>
+                            </div>
+                          </div>
                         )}
                         {result.nutrition.fat != null && (
-                          <NutrientBox icon={<Droplet className="w-4 h-4 text-blue-400" />} label="Fat" value={`${result.nutrition.fat}g`} color="blue" />
+                          <div className="flex items-center gap-2 bg-blue-50 rounded-lg p-2 border border-blue-100">
+                            <Droplet className="w-4 h-4 text-blue-400 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Fat</p>
+                              <p className="text-sm font-bold text-blue-600">{result.nutrition.fat}g</p>
+                            </div>
+                          </div>
                         )}
                         {result.nutrition.fiber != null && (
-                          <NutrientBox icon={<Wheat className="w-4 h-4 text-green-600" />} label="Fiber" value={`${result.nutrition.fiber}g`} color="green" />
+                          <div className="flex items-center gap-2 bg-green-50 rounded-lg p-2 border border-green-100">
+                            <Wheat className="w-4 h-4 text-green-600 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Fiber</p>
+                              <p className="text-sm font-bold text-green-600">{result.nutrition.fiber}g</p>
+                            </div>
+                          </div>
                         )}
                         {result.nutrition.sodium != null && (
-                          <NutrientBox icon={<Droplet className="w-4 h-4 text-purple-400" />} label="Sodium" value={`${result.nutrition.sodium}mg`} color="purple" />
+                          <div className="flex items-center gap-2 bg-purple-50 rounded-lg p-2 border border-purple-100">
+                            <Droplet className="w-4 h-4 text-purple-400 shrink-0" />
+                            <div>
+                              <p className="text-[10px] text-muted-foreground">Sodium</p>
+                              <p className="text-sm font-bold text-purple-600">{result.nutrition.sodium}mg</p>
+                            </div>
+                          </div>
                         )}
                       </div>
                     </Card>
@@ -281,11 +368,14 @@ export function BarcodeScanner() {
 
                   {/* Vitamins */}
                   {result.vitamins && result.vitamins.length > 0 && (
-                    <Card className="p-4 bg-white/60 backdrop-blur-sm border border-white/30">
-                      <h4 className="font-semibold text-sm mb-2">Vitamins & Minerals</h4>
+                    <Card className="p-4 bg-white/70 border border-white/40 shadow-sm">
+                      <h4 className="font-semibold text-sm mb-2 text-foreground">Vitamins & Minerals</h4>
                       <div className="flex flex-wrap gap-2">
                         {result.vitamins.map((v: string, i: number) => (
-                          <span key={i} className="text-xs px-2 py-1 bg-purple-100/70 text-purple-700 rounded-full">
+                          <span
+                            key={i}
+                            className="text-xs px-2.5 py-1 bg-purple-100 text-purple-700 rounded-full font-medium"
+                          >
                             {v}
                           </span>
                         ))}
@@ -295,10 +385,10 @@ export function BarcodeScanner() {
                 </motion.div>
               ) : !loading ? (
                 <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <Card className="p-8 bg-white/50 backdrop-blur-sm border border-white/20 flex flex-col items-center justify-center min-h-[420px] text-center text-muted-foreground">
-                    <ScanBarcode className="w-14 h-14 mb-4 opacity-30" />
-                    <p className="font-medium mb-1">No product scanned yet</p>
-                    <p className="text-sm">Start the camera and point it at a food product's barcode</p>
+                  <Card className="p-8 bg-white/50 border border-white/20 flex flex-col items-center justify-center min-h-[420px] text-center text-muted-foreground">
+                    <ScanBarcode className="w-14 h-14 mb-4 opacity-25" />
+                    <p className="font-semibold mb-1">No product scanned yet</p>
+                    <p className="text-sm">Click "Start Scanning" and point the camera at any food product's barcode</p>
                   </Card>
                 </motion.div>
               ) : null}
@@ -308,18 +398,6 @@ export function BarcodeScanner() {
       </main>
 
       <Footer />
-    </div>
-  );
-}
-
-function NutrientBox({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string; color: string }) {
-  return (
-    <div className={`flex items-center gap-2 bg-${color}-50/60 dark:bg-${color}-950/30 rounded-lg p-2`}>
-      {icon}
-      <div>
-        <p className="text-[10px] text-muted-foreground">{label}</p>
-        <p className={`text-sm font-bold text-${color}-600`}>{value}</p>
-      </div>
     </div>
   );
 }
