@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { ChatWidget } from "@/components/ChatWidget";
 import { HabitTracker } from "@/components/HabitTracker";
+import { ProgressCharts } from "@/components/ProgressCharts";
 import { PlanDisplay } from "@/components/PlanDisplay";
 import { useAuth } from "@/hooks/use-auth";
 import { useLatestPlan, useGeneratePlan } from "@/hooks/use-plans";
@@ -62,6 +63,9 @@ export function Dashboard() {
           <h1 className="text-3xl font-display font-bold mb-6">Hello, {user.email.split('@')[0]}!</h1>
           <HabitTracker />
         </div>
+
+        {/* Progress Charts */}
+        <ProgressCharts />
 
         {/* Content Section: Plan Generator OR Plan Display */}
         <AnimatePresence mode="wait">

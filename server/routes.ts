@@ -188,6 +188,15 @@ Return a JSON object matching this structure EXACTLY (no markdown wrappers):
     }
   });
 
+  app.get('/api/habits/weekly', requireAuth, async (req, res) => {
+    try {
+      const logs = await storage.getWeeklyHabitLogs(req.session.userId!);
+      res.status(200).json(logs);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch weekly habits" });
+    }
+  });
+
   // Chat Route with TTS
   app.post(api.chat.send.path, requireAuth, async (req, res) => {
     try {

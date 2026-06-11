@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { users, wellnessPlans, habitLogs, type User, type InsertUser, type WellnessPlan, type InsertWellnessPlan, type HabitLog, type InsertHabitLog } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gte } from "drizzle-orm";
 
 export interface IStorage {
   // User
@@ -16,6 +16,7 @@ export interface IStorage {
   // Habits
   getHabitLog(userId: number, date: string): Promise<HabitLog | undefined>;
   updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog>;
+  getWeeklyHabitLogs(userId: number): Promise<HabitLog[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -62,6 +63,18 @@ export class DatabaseStorage implements IStorage {
       .from(habitLogs)
       .where(and(eq(habitLogs.userId, userId), eq(habitLogs.date, date)));
     return log;
+  }
+
+  async getWeeklyHabitLogs(userId: number): Promise<HabitLog[]> {
+    // Last 7 days inclusive of today
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    const fromDate = sevenDaysAgo.toISOString().split('T')[0];
+    return db
+      .select()
+      .from(habitLogs)
+      .where(and(eq(habitLogs.userId, userId), gte(habitLogs.date, fromDate)))
+      .orderBy(habitLogs.date);
   }
 
   async updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog> {
