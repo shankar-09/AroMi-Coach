@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { usePaywall } from "@/hooks/use-paywall";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ export function BarcodeScanner() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+  const { triggerPaywall } = usePaywall();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -48,14 +50,20 @@ export function BarcodeScanner() {
         credentials: "include",
       });
       const data = await res.json();
+      if (res.status === 402) {
+        triggerPaywall(data.feature ?? "barcode", data.used ?? 5, () => lookupBarcode(barcode));
+        return;
+      }
       if (!res.ok) throw new Error(data.message || "Product not found");
       setResult(data);
     } catch (err: any) {
-      setError(err.message || "Product not found. Try scanning again.");
+      if (err?.message !== "Usage limit reached") {
+        setError(err.message || "Product not found. Try scanning again.");
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [triggerPaywall]);
 
   const startScanner = async () => {
     setError(null);

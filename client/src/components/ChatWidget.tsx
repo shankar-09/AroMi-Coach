@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { MessageCircle, X, Send, Bot, Loader2, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
-import { useChat } from "@/hooks/use-chat";
+import { useChat, PaywallError } from "@/hooks/use-chat";
+import { usePaywall } from "@/hooks/use-paywall";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AnimatePresence, motion } from "framer-motion";
@@ -24,6 +25,7 @@ export function ChatWidget() {
   const [isListening, setIsListening] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const { mutate: sendMessage, isPending } = useChat();
+  const { triggerPaywall } = usePaywall();
   const scrollRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -73,7 +75,11 @@ export function ChatWidget() {
               audioRef.current.play().catch(console.error);
             }
           },
-          onError: () => {
+          onError: (err: any) => {
+            if (err instanceof PaywallError) {
+              triggerPaywall(err.feature, err.used, () => dispatchMessage(userMessage));
+              return;
+            }
             setMessages((prev) => [
               ...prev,
               {

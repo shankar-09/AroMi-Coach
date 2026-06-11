@@ -1,5 +1,8 @@
 import { db } from "./db";
-import { users, wellnessPlans, habitLogs, type User, type InsertUser, type WellnessPlan, type InsertWellnessPlan, type HabitLog, type InsertHabitLog } from "@shared/schema";
+import { users, wellnessPlans, habitLogs, featureUsage, subscriptions,
+  type User, type InsertUser, type WellnessPlan, type InsertWellnessPlan,
+  type HabitLog, type InsertHabitLog, type FeatureUsage, type Subscription
+} from "@shared/schema";
 import { eq, and, gte } from "drizzle-orm";
 
 export interface IStorage {
@@ -17,6 +20,13 @@ export interface IStorage {
   getHabitLog(userId: number, date: string): Promise<HabitLog | undefined>;
   updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog>;
   getWeeklyHabitLogs(userId: number): Promise<HabitLog[]>;
+
+  // Usage & Subscriptions
+  getFeatureUsageCount(userId: number, feature: string): Promise<number>;
+  incrementFeatureUsage(userId: number, feature: string): Promise<void>;
+  hasActiveAccess(userId: number, feature: string): Promise<boolean>;
+  createSubscription(userId: number, type: string, feature: string | null, utrId: string, amountInr: number, validUntil: Date): Promise<Subscription>;
+  getUserUsageMap(userId: number): Promise<Record<string, number>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -66,7 +76,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getWeeklyHabitLogs(userId: number): Promise<HabitLog[]> {
-    // Last 7 days inclusive of today
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
     const fromDate = sevenDaysAgo.toISOString().split('T')[0];
@@ -93,6 +102,57 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return created;
     }
+  }
+
+  async getFeatureUsageCount(userId: number, feature: string): Promise<number> {
+    const [row] = await db
+      .select()
+      .from(featureUsage)
+      .where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, feature)));
+    return row?.count ?? 0;
+  }
+
+  async incrementFeatureUsage(userId: number, feature: string): Promise<void> {
+    const existing = await db
+      .select()
+      .from(featureUsage)
+      .where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, feature)));
+    if (existing.length > 0) {
+      await db
+        .update(featureUsage)
+        .set({ count: existing[0].count + 1 })
+        .where(eq(featureUsage.id, existing[0].id));
+    } else {
+      await db.insert(featureUsage).values({ userId, feature, count: 1 });
+    }
+  }
+
+  async hasActiveAccess(userId: number, feature: string): Promise<boolean> {
+    const now = new Date();
+    const rows = await db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.userId, userId), gte(subscriptions.validUntil, now)));
+    // ultra covers everything; daily covers specific feature
+    return rows.some(r => r.type === 'ultra' || (r.type === 'daily' && r.feature === feature));
+  }
+
+  async createSubscription(userId: number, type: string, feature: string | null, utrId: string, amountInr: number, validUntil: Date): Promise<Subscription> {
+    const [sub] = await db
+      .insert(subscriptions)
+      .values({ userId, type, feature, utrId, amountInr, validUntil })
+      .returning();
+    return sub;
+  }
+
+  async getUserUsageMap(userId: number): Promise<Record<string, number>> {
+    const rows = await db
+      .select()
+      .from(featureUsage)
+      .where(eq(featureUsage.userId, userId));
+    const map: Record<string, number> = {};
+    rows.forEach(r => { map[r.feature] = r.count; });
+    return map;
   }
 }
 
