@@ -91,7 +91,7 @@ export function ChatWidget() {
         }
       );
     },
-    [isPending, isMuted, sendMessage, stopAudio]
+    [isPending, isMuted, sendMessage, stopAudio, triggerPaywall]
   );
 
   // Wire up recognition handlers once

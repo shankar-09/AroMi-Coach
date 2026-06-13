@@ -137,8 +137,10 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid transaction ID. Please enter the real UTR from your UPI app.", field: "utrId" });
       }
       // 4. Too low entropy — more than 9 of the same digit
-      const digitFreq = digits.reduce((acc, d) => { acc[d] = (acc[d] || 0) + 1; return acc; }, {} as Record<number, number>);
-      if (Math.max(...Object.values(digitFreq)) >= 9) {
+      const digitFreq: Record<number, number> = {};
+      for (const d of digits) { digitFreq[d] = (digitFreq[d] ?? 0) + 1; }
+      const maxFreq = Math.max(...Object.values(digitFreq));
+      if (maxFreq >= 9) {
         return res.status(400).json({ message: "Invalid transaction ID. Please enter the real UTR from your UPI app.", field: "utrId" });
       }
 
