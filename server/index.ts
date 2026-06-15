@@ -2,6 +2,8 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import fs from "fs";
+import path from "path";
 
 const app = express();
 const httpServer = createServer(app);
@@ -59,6 +61,36 @@ app.use((req, res, next) => {
   next();
 });
 
+// In production, register an early GET / handler so the deployment
+// healthcheck probe gets a 200 immediately, before async route setup
+// completes. express.static (registered later in serveStatic) will
+// serve subsequent requests the same file without issue.
+if (process.env.NODE_ENV === "production") {
+  const indexPath = path.resolve(__dirname, "public/index.html");
+  app.get("/", (_req, res, next) => {
+    if (fs.existsSync(indexPath)) {
+      res.sendFile(indexPath);
+    } else {
+      next();
+    }
+  });
+}
+
+// Start listening immediately so healthchecks pass during async init.
+// Routes and static serving are wired up below; the server is already
+// reachable on port 5000 by the time any probe fires.
+const port = parseInt(process.env.PORT || "5000", 10);
+httpServer.listen(
+  {
+    port,
+    host: "0.0.0.0",
+    reusePort: true,
+  },
+  () => {
+    log(`serving on port ${port}`);
+  },
+);
+
 (async () => {
   await registerRoutes(httpServer, app);
 
@@ -84,20 +116,4 @@ app.use((req, res, next) => {
     const { setupVite } = await import("./vite");
     await setupVite(httpServer, app);
   }
-
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = parseInt(process.env.PORT || "5000", 10);
-  httpServer.listen(
-    {
-      port,
-      host: "0.0.0.0",
-      reusePort: true,
-    },
-    () => {
-      log(`serving on port ${port}`);
-    },
-  );
 })();
