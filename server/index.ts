@@ -8,6 +8,10 @@ import path from "path";
 const app = express();
 const httpServer = createServer(app);
 
+// Trust the reverse proxy in Replit's production environment so that
+// express-session sets cookies correctly over HTTPS.
+app.set("trust proxy", 1);
+
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;

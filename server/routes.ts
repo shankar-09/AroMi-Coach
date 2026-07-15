@@ -21,12 +21,18 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  const isProduction = process.env.NODE_ENV === "production";
   app.use(
     session({
       secret: process.env.SESSION_SECRET || "aromi-ai-secret-key",
       resave: false,
       saveUninitialized: false,
-      cookie: { maxAge: 30 * 24 * 60 * 60 * 1000 },
+      cookie: {
+        maxAge: 30 * 24 * 60 * 60 * 1000,
+        secure: isProduction,
+        sameSite: isProduction ? "none" : "lax",
+        httpOnly: true,
+      },
     })
   );
 
@@ -38,12 +44,14 @@ export async function registerRoutes(
       if (existingUser) return res.status(400).json({ message: "Email already exists" });
       const user = await storage.createUser(input);
       req.session.userId = user.id;
+      await new Promise<void>((resolve, reject) => req.session.save(err => err ? reject(err) : resolve()));
       res.status(201).json(user);
     } catch (err) {
       if (err instanceof z.ZodError) {
         res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       } else {
-        res.status(500).json({ message: "Internal server error" });
+        console.error("Register error:", err);
+        res.status(500).json({ message: "Registration failed. Please try again." });
       }
     }
   });
@@ -54,9 +62,14 @@ export async function registerRoutes(
       const user = await storage.getUserByEmail(input.email);
       if (!user || user.password !== input.password) return res.status(401).json({ message: "Invalid email or password" });
       req.session.userId = user.id;
+      await new Promise<void>((resolve, reject) => req.session.save(err => err ? reject(err) : resolve()));
       res.status(200).json(user);
-    } catch {
-      res.status(400).json({ message: "Invalid input" });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Login error:", err);
+      res.status(500).json({ message: "Login failed. Please try again." });
     }
   });
 
