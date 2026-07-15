@@ -260,6 +260,42 @@ Return a JSON object matching this structure EXACTLY (no markdown wrappers):
     }
   });
 
+  app.get('/api/habits/streak', requireAuth, async (req, res) => {
+    try {
+      const streak = await storage.getHabitStreak(req.session.userId!);
+      res.status(200).json({ streak });
+    } catch {
+      res.status(500).json({ message: "Failed to fetch streak" });
+    }
+  });
+
+  app.get('/api/habits/score', requireAuth, async (req, res) => {
+    try {
+      const userId = req.session.userId!;
+      const date = new Date().toISOString().split('T')[0];
+      const log = await storage.getHabitLog(userId, date);
+      const streak = await storage.getHabitStreak(userId);
+
+      const water = log?.waterIntake ?? 0;
+      const sleep = log?.sleepHours ?? 0;
+      const exercise = log?.exerciseMinutes ?? 0;
+
+      const waterScore = Math.min(30, Math.round((water / 8) * 30));
+      const sleepScore = Math.min(30, Math.round((sleep / 8) * 30));
+      const exerciseScore = Math.min(20, Math.round((exercise / 60) * 20));
+      const streakScore = streak >= 7 ? 20 : streak >= 3 ? 10 : streak >= 1 ? 5 : 0;
+      const total = waterScore + sleepScore + exerciseScore + streakScore;
+
+      res.status(200).json({
+        score: total,
+        breakdown: { water: waterScore, sleep: sleepScore, exercise: exerciseScore, streak: streakScore },
+        streak,
+      });
+    } catch {
+      res.status(500).json({ message: "Failed to calculate score" });
+    }
+  });
+
   // ── Chat ─────────────────────────────────────────────────────────────────
   app.post(api.chat.send.path, requireAuth, async (req, res) => {
     try {
@@ -397,7 +433,8 @@ Key responsibilities:
   "servingSize": "typical serving size",
   "macronutrients": { "protein": "Xg", "carbs": "Xg", "fat": "Xg", "fiber": "Xg" },
   "vitamins": ["vitamin A", "vitamin C", ...],
-  "healthBenefits": ["benefit 1", "benefit 2", ...]
+  "healthBenefits": ["benefit 1", "benefit 2", ...],
+  "healthierAlternative": { "name": "healthier food swap name", "reason": "one sentence why it is better", "calories": number }
 }` }
           ],
         }],

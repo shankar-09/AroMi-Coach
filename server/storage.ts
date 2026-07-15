@@ -3,7 +3,7 @@ import { users, wellnessPlans, habitLogs, featureUsage, subscriptions,
   type User, type InsertUser, type WellnessPlan, type InsertWellnessPlan,
   type HabitLog, type InsertHabitLog, type FeatureUsage, type Subscription
 } from "@shared/schema";
-import { eq, and, gte } from "drizzle-orm";
+import { eq, and, gte, desc } from "drizzle-orm";
 
 export interface IStorage {
   // User
@@ -20,6 +20,9 @@ export interface IStorage {
   getHabitLog(userId: number, date: string): Promise<HabitLog | undefined>;
   updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog>;
   getWeeklyHabitLogs(userId: number): Promise<HabitLog[]>;
+
+  // Habits - extra
+  getHabitStreak(userId: number): Promise<number>;
 
   // Usage & Subscriptions
   getFeatureUsageCount(userId: number, feature: string): Promise<number>;
@@ -85,6 +88,38 @@ export class DatabaseStorage implements IStorage {
       .from(habitLogs)
       .where(and(eq(habitLogs.userId, userId), gte(habitLogs.date, fromDate)))
       .orderBy(habitLogs.date);
+  }
+
+  async getHabitStreak(userId: number): Promise<number> {
+    const sixtyDaysAgo = new Date();
+    sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+    const fromDate = sixtyDaysAgo.toISOString().split('T')[0];
+    const logs = await db
+      .select()
+      .from(habitLogs)
+      .where(and(eq(habitLogs.userId, userId), gte(habitLogs.date, fromDate)))
+      .orderBy(desc(habitLogs.date));
+
+    const activeDates = new Set(
+      logs
+        .filter(l => l.waterIntake > 0 || l.sleepHours > 0 || l.exerciseMinutes > 0)
+        .map(l => l.date)
+    );
+
+    let streak = 0;
+    const today = new Date();
+    for (let i = 0; i <= 60; i++) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+      if (activeDates.has(dateStr)) {
+        streak++;
+      } else {
+        if (i === 0) continue;
+        break;
+      }
+    }
+    return streak;
   }
 
   async updateHabitLog(userId: number, date: string, log: Partial<InsertHabitLog>): Promise<HabitLog> {

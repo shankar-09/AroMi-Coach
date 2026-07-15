@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
-import { Activity, Menu, X, LogOut, User as UserIcon, LayoutDashboard, Camera, Heart, ScanBarcode } from "lucide-react";
+import { Activity, Menu, X, LogOut, User as UserIcon, LayoutDashboard, Camera, Heart, ScanBarcode, Moon, Sun } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTheme } from "@/hooks/use-theme";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -8,6 +9,7 @@ import { AnimatePresence, motion } from "framer-motion";
 export function Navbar() {
   const [location] = useLocation();
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
 
   const toggleMenu = () => setIsOpen(!isOpen);
@@ -25,7 +27,6 @@ export function Navbar() {
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-6">
             <Link href="/" className={`font-medium transition-colors ${location === '/' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Home</Link>
             {user && (
@@ -44,11 +45,20 @@ export function Navbar() {
                 </Link>
               </>
             )}
-            
-            <div className="flex items-center gap-4 ml-4">
+
+            <div className="flex items-center gap-3 ml-4">
+              <button
+                data-testid="button-theme-toggle"
+                onClick={toggleTheme}
+                className="w-9 h-9 rounded-full flex items-center justify-center bg-white/60 dark:bg-white/10 border border-white/40 dark:border-white/20 hover:bg-white/90 dark:hover:bg-white/20 transition-all shadow-sm"
+                aria-label="Toggle dark mode"
+              >
+                {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+              </button>
+
               {user ? (
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground bg-white/50 px-3 py-1.5 rounded-full border border-white/60">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground bg-white/50 dark:bg-white/10 px-3 py-1.5 rounded-full border border-white/60 dark:border-white/20">
                     <UserIcon className="w-4 h-4" />
                     {user.email.split('@')[0]}
                   </div>
@@ -65,8 +75,14 @@ export function Navbar() {
             </div>
           </div>
 
-          {/* Mobile Menu Button */}
-          <div className="md:hidden flex items-center">
+          <div className="md:hidden flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              className="w-9 h-9 rounded-full flex items-center justify-center bg-white/60 dark:bg-white/10 border border-white/40 dark:border-white/20"
+              aria-label="Toggle dark mode"
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+            </button>
             <button onClick={toggleMenu} className="text-foreground hover:text-primary transition-colors p-2">
               {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -74,14 +90,13 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Navigation Dropdown */}
       <AnimatePresence>
         {isOpen && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="md:hidden absolute top-20 left-0 w-full glass bg-white/90 border-b border-white/20 shadow-xl py-4 px-4 flex flex-col gap-4"
+            className="md:hidden absolute top-20 left-0 w-full glass bg-white/90 dark:bg-slate-900/90 border-b border-white/20 shadow-xl py-4 px-4 flex flex-col gap-4"
           >
             <Link href="/" onClick={toggleMenu} className="font-medium p-2 text-lg">Home</Link>
             {user && (
