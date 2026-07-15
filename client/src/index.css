@@ -82,8 +82,8 @@
     background-attachment: fixed;
     font-family: var(--font-sans);
   }
-  .dark body {
-    background: linear-gradient(135deg, hsl(222, 47%, 9%), hsl(222, 47%, 11%), hsl(217, 32%, 13%));
+  html.dark body {
+    background: linear-gradient(135deg, hsl(222, 47%, 8%), hsl(222, 47%, 10%), hsl(217, 32%, 12%)) !important;
     background-attachment: fixed;
   }
   h1, h2, h3, h4, h5, h6 {
@@ -94,13 +94,13 @@
 
 @layer utilities {
   .glass {
-    @apply bg-white/60 backdrop-blur-xl border border-white/40 shadow-[0_8px_32px_0_rgba(0,0,0,0.05)];
+    @apply bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border border-white/50 dark:border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.06)] dark:shadow-[0_8px_32px_0_rgba(0,0,0,0.3)];
   }
   .glass-dark {
     @apply bg-slate-900/60 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.2)];
   }
   .glass-card {
-    @apply glass rounded-2xl hover:shadow-[0_12px_48px_0_rgba(0,0,0,0.08)] transition-all duration-300;
+    @apply glass rounded-2xl hover:shadow-[0_12px_48px_0_rgba(0,0,0,0.10)] dark:hover:shadow-[0_12px_48px_0_rgba(0,0,0,0.4)] transition-all duration-300;
   }
   .text-gradient {
     @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary;

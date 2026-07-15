@@ -50,26 +50,33 @@ function AroMiScoreCard() {
   const streak = data?.streak ?? 0;
   const breakdown = data?.breakdown ?? {};
 
-  const scoreColor = score >= 70 ? "text-green-500" : score >= 40 ? "text-amber-500" : "text-red-500";
-  const ringColor = score >= 70 ? "#22c55e" : score >= 40 ? "#f59e0b" : "#ef4444";
+  const scoreColor = score >= 70 ? "text-green-500" : score >= 40 ? "text-amber-500" : score > 0 ? "text-red-500" : "text-muted-foreground";
+  const ringColor = score >= 70 ? "#22c55e" : score >= 40 ? "#f59e0b" : score > 0 ? "#ef4444" : "#94a3b8";
   const circumference = 2 * Math.PI * 44;
-  const dashOffset = circumference - (score / 100) * circumference;
+  const dashOffset = score === 0 ? circumference : circumference - (Math.max(2, score) / 100) * circumference;
+  const isEmpty = score === 0;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      className="glass-card p-6 border border-white/50 dark:border-white/10"
+      className="glass-card p-6"
+      data-testid="card-aromi-score"
     >
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h3 className="font-display font-bold text-lg">AroMi Score</h3>
+          <h3 className="font-display font-bold text-lg text-foreground">AroMi Score</h3>
           <p className="text-xs text-muted-foreground">Today's wellness rating</p>
         </div>
-        {streak > 0 && (
+        {streak > 0 ? (
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-800">
             <Flame className="w-4 h-4 text-orange-500" />
-            <span className="text-sm font-bold text-orange-600 dark:text-orange-400">{streak} day{streak !== 1 ? 's' : ''}</span>
+            <span className="text-sm font-bold text-orange-600 dark:text-orange-400" data-testid="text-streak">{streak} day{streak !== 1 ? 's' : ''}</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-muted/30 border border-border/40">
+            <Flame className="w-4 h-4 text-muted-foreground/50" />
+            <span className="text-sm text-muted-foreground">No streak yet</span>
           </div>
         )}
       </div>
@@ -77,39 +84,45 @@ function AroMiScoreCard() {
       <div className="flex items-center gap-6">
         <div className="relative w-24 h-24 shrink-0">
           <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-            <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" className="text-muted/30" />
+            <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" className="text-muted/20" />
             <circle
               cx="50" cy="50" r="44" fill="none"
               stroke={ringColor} strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
-              style={{ transition: "stroke-dashoffset 1s ease" }}
+              style={{ transition: "stroke-dashoffset 1.2s ease" }}
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className={`text-2xl font-display font-bold ${scoreColor}`}>{score}</span>
+            <span className={`text-2xl font-display font-bold leading-none ${scoreColor}`} data-testid="text-score">{score}</span>
             <span className="text-[10px] text-muted-foreground">/100</span>
           </div>
         </div>
 
-        <div className="flex-1 space-y-2">
-          {[
-            { label: "Hydration", val: breakdown.water ?? 0, max: 30, color: "bg-blue-400" },
-            { label: "Sleep", val: breakdown.sleep ?? 0, max: 30, color: "bg-indigo-400" },
-            { label: "Exercise", val: breakdown.exercise ?? 0, max: 20, color: "bg-orange-400" },
-            { label: "Streak", val: breakdown.streak ?? 0, max: 20, color: "bg-green-400" },
-          ].map(({ label, val, max, color }) => (
-            <div key={label}>
-              <div className="flex justify-between text-xs mb-0.5">
-                <span className="text-muted-foreground">{label}</span>
-                <span className="font-medium">{val}/{max}</span>
-              </div>
-              <div className="h-1.5 bg-muted/40 rounded-full overflow-hidden">
-                <div className={`h-full ${color} rounded-full transition-all duration-700`} style={{ width: `${(val / max) * 100}%` }} />
-              </div>
+        <div className="flex-1">
+          {isEmpty ? (
+            <p className="text-xs text-muted-foreground leading-relaxed">Log your habits below — water, sleep & exercise — to start building your score today.</p>
+          ) : (
+            <div className="space-y-2">
+              {[
+                { label: "Hydration", val: breakdown.water ?? 0, max: 30, color: "bg-blue-400" },
+                { label: "Sleep", val: breakdown.sleep ?? 0, max: 30, color: "bg-indigo-400" },
+                { label: "Exercise", val: breakdown.exercise ?? 0, max: 20, color: "bg-orange-400" },
+                { label: "Streak", val: breakdown.streak ?? 0, max: 20, color: "bg-green-400" },
+              ].map(({ label, val, max, color }) => (
+                <div key={label}>
+                  <div className="flex justify-between text-xs mb-0.5">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-medium text-foreground">{val}/{max}</span>
+                  </div>
+                  <div className="h-1.5 bg-muted/30 rounded-full overflow-hidden">
+                    <div className={`h-full ${color} rounded-full transition-all duration-700`} style={{ width: `${(val / max) * 100}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       </div>
     </motion.div>
@@ -123,11 +136,13 @@ function EmergencyTipsCard() {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.1 }}
-      className="glass-card p-6 border border-white/50 dark:border-white/10"
+      className="glass-card p-6"
+      data-testid="card-health-tips"
     >
       <div className="flex items-center gap-2 mb-4">
         <AlertCircle className="w-5 h-5 text-primary" />
-        <h3 className="font-display font-bold text-lg">Quick Health Tips</h3>
+        <h3 className="font-display font-bold text-lg text-foreground">Quick Health Tips</h3>
+        <span className="ml-auto text-xs text-muted-foreground">Tap any tip</span>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {EMERGENCY_TIPS.map(({ icon: Icon, label, tip, color, bg }, i) => (
@@ -135,22 +150,32 @@ function EmergencyTipsCard() {
             key={i}
             data-testid={`button-tip-${i}`}
             onClick={() => setExpanded(expanded === i ? null : i)}
-            className={`text-left p-3 rounded-xl border border-transparent hover:border-primary/20 transition-all ${bg}`}
+            className={`text-left p-3 rounded-xl border transition-all duration-200 ${
+              expanded === i
+                ? "border-primary/30 shadow-sm"
+                : "border-transparent hover:border-primary/20"
+            } ${bg}`}
           >
-            <Icon className={`w-5 h-5 ${color} mb-1`} />
-            <p className="text-xs font-semibold text-foreground">{label}</p>
-            <AnimatePresence>
-              {expanded === i && (
-                <motion.p
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="text-[11px] text-muted-foreground mt-1 leading-relaxed"
-                >
-                  {tip}
-                </motion.p>
-              )}
-            </AnimatePresence>
+            <div className="flex items-center gap-1.5 mb-1">
+              <Icon className={`w-4 h-4 ${color} shrink-0`} />
+              <p className="text-xs font-semibold text-foreground leading-tight">{label}</p>
+            </div>
+            <div className="overflow-hidden">
+              <AnimatePresence initial={false}>
+                {expanded === i && (
+                  <motion.p
+                    key="tip"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2, ease: "easeInOut" }}
+                    className="text-[11px] text-muted-foreground leading-relaxed pt-1"
+                  >
+                    {tip}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+            </div>
           </button>
         ))}
       </div>
