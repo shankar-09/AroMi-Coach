@@ -26,14 +26,12 @@ export function useAuth() {
       const res = await fetch(api.auth.login.path, {
         method: api.auth.login.method,
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(data),
       });
       if (!res.ok) {
-        if (res.status === 401) {
-          const errData = await res.json();
-          throw new Error(errData.message || "Invalid credentials");
-        }
-        throw new Error("Failed to login");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || "Login failed. Please try again.");
       }
       return api.auth.login.responses[200].parse(await res.json());
     },
@@ -51,11 +49,12 @@ export function useAuth() {
       const res = await fetch(api.auth.register.path, {
         method: api.auth.register.method,
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(data),
       });
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.message || "Failed to register");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || "Registration failed. Please try again.");
       }
       return api.auth.register.responses[201].parse(await res.json());
     },
@@ -70,7 +69,10 @@ export function useAuth() {
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(api.auth.logout.path, { method: api.auth.logout.method });
+      const res = await fetch(api.auth.logout.path, {
+        method: api.auth.logout.method,
+        credentials: "include",
+      });
       if (!res.ok) throw new Error("Failed to logout");
     },
     onSuccess: () => {

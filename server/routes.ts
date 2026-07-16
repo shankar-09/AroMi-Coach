@@ -4,6 +4,8 @@ import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import { pool } from "./db";
 import { randomBytes } from "crypto";
 import { openai } from "./replit_integrations/audio/client";
 import { Buffer } from "node:buffer";
@@ -16,14 +18,21 @@ declare module "express-session" {
 }
 
 const FREE_LIMIT = 5;
+const PgSession = connectPgSimple(session);
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   const isProduction = process.env.NODE_ENV === "production";
+
   app.use(
     session({
+      store: new PgSession({
+        pool,
+        tableName: "session",
+        createTableIfMissing: true,
+      }),
       secret: process.env.SESSION_SECRET || "aromi-ai-secret-key",
       resave: false,
       saveUninitialized: false,

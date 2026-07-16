@@ -1,0 +1,3 @@
+- [Production session storage](session-storage.md) — use connect-pg-simple not MemoryStore; MemoryStore wipes all logins on every server restart in production.
+- [Replit proxy + session cookies](replit-proxy-session.md) — must set trust proxy=1, secure:true, sameSite:"none" in prod; without trust proxy session cookies fail over HTTPS.
+- [Auth fetch credentials](auth-credentials.md) — login/register/logout fetch calls must include credentials:"include" or cookies won't be set/sent reliably.
