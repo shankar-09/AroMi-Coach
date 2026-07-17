@@ -16,6 +16,7 @@ import { SharedPlan } from "./pages/SharedPlan";
 import { FoodScanner } from "./pages/FoodScanner";
 import { BloodPressure } from "./pages/BloodPressure";
 import { BarcodeScanner } from "./pages/BarcodeScanner";
+import { Pricing } from "./pages/Pricing";
 
 function ProtectedRoute({ component: Component }: { component: any }) {
   const { user, isLoading } = useAuth();
@@ -53,6 +54,7 @@ function Router() {
       <Route path="/barcode-scanner">
         <ProtectedRoute component={BarcodeScanner} />
       </Route>
+      <Route path="/pricing" component={Pricing} />
       <Route path="/plan/:shareId" component={SharedPlan} />
       <Route component={NotFound} />
     </Switch>

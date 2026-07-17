@@ -36,6 +36,7 @@ export function useAuth() {
       return api.auth.login.responses[200].parse(await res.json());
     },
     onSuccess: (data) => {
+      queryClient.clear();
       queryClient.setQueryData([api.auth.me.path], data);
       toast({ title: "Welcome back!", description: "Successfully logged in." });
     },
@@ -59,6 +60,7 @@ export function useAuth() {
       return api.auth.register.responses[201].parse(await res.json());
     },
     onSuccess: (data) => {
+      queryClient.clear();
       queryClient.setQueryData([api.auth.me.path], data);
       toast({ title: "Account created!", description: "Welcome to AroMi AI." });
     },
@@ -76,7 +78,7 @@ export function useAuth() {
       if (!res.ok) throw new Error("Failed to logout");
     },
     onSuccess: () => {
-      queryClient.setQueryData([api.auth.me.path], null);
+      queryClient.clear();
       toast({ title: "Logged out", description: "You have been securely logged out." });
     },
   });

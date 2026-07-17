@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Activity, Menu, X, LogOut, User as UserIcon, LayoutDashboard, Camera, Heart, ScanBarcode, Moon, Sun } from "lucide-react";
+import { Activity, Menu, X, LogOut, User as UserIcon, LayoutDashboard, Camera, Heart, ScanBarcode, Moon, Sun, Crown } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,9 @@ export function Navbar() {
 
           <div className="hidden md:flex items-center gap-6">
             <Link href="/" className={`font-medium transition-colors ${location === '/' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>Home</Link>
+            <Link href="/pricing" className={`flex items-center gap-1.5 font-medium transition-colors ${location === '/pricing' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
+              <Crown className="w-4 h-4" />Pricing
+            </Link>
             {user && (
               <>
                 <Link href="/dashboard" className={`flex items-center gap-1.5 font-medium transition-colors ${location === '/dashboard' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
@@ -99,6 +102,9 @@ export function Navbar() {
             className="md:hidden absolute top-20 left-0 w-full glass bg-white/90 dark:bg-slate-900/90 border-b border-white/20 shadow-xl py-4 px-4 flex flex-col gap-4"
           >
             <Link href="/" onClick={toggleMenu} className="font-medium p-2 text-lg">Home</Link>
+            <Link href="/pricing" onClick={toggleMenu} className="font-medium p-2 text-lg flex items-center gap-2">
+              <Crown className="w-5 h-5 text-primary" />Pricing
+            </Link>
             {user && (
               <>
                 <Link href="/dashboard" onClick={toggleMenu} className="font-medium p-2 text-lg flex items-center gap-2">
