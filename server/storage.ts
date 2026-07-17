@@ -140,26 +140,40 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
+  private today(): string {
+    return new Date().toISOString().split("T")[0]; // YYYY-MM-DD in UTC
+  }
+
   async getFeatureUsageCount(userId: number, feature: string): Promise<number> {
+    const today = this.today();
     const [row] = await db
       .select()
       .from(featureUsage)
-      .where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, feature)));
+      .where(and(
+        eq(featureUsage.userId, userId),
+        eq(featureUsage.feature, feature),
+        eq(featureUsage.date, today),
+      ));
     return row?.count ?? 0;
   }
 
   async incrementFeatureUsage(userId: number, feature: string): Promise<void> {
+    const today = this.today();
     const existing = await db
       .select()
       .from(featureUsage)
-      .where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, feature)));
+      .where(and(
+        eq(featureUsage.userId, userId),
+        eq(featureUsage.feature, feature),
+        eq(featureUsage.date, today),
+      ));
     if (existing.length > 0) {
       await db
         .update(featureUsage)
         .set({ count: existing[0].count + 1 })
         .where(eq(featureUsage.id, existing[0].id));
     } else {
-      await db.insert(featureUsage).values({ userId, feature, count: 1 });
+      await db.insert(featureUsage).values({ userId, feature, date: today, count: 1 });
     }
   }
 
@@ -182,10 +196,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserUsageMap(userId: number): Promise<Record<string, number>> {
+    const today = this.today();
     const rows = await db
       .select()
       .from(featureUsage)
-      .where(eq(featureUsage.userId, userId));
+      .where(and(eq(featureUsage.userId, userId), eq(featureUsage.date, today)));
     const map: Record<string, number> = {};
     rows.forEach(r => { map[r.feature] = r.count; });
     return map;

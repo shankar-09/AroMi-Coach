@@ -35,6 +35,7 @@ export const featureUsage = pgTable("feature_usage", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull(),
   feature: text("feature").notNull(), // plan | chat | food_scanner | blood_pressure | barcode
+  date: text("date").notNull().default(""), // YYYY-MM-DD — resets each calendar day
   count: integer("count").notNull().default(0),
 });
 
